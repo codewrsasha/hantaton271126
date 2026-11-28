@@ -55,7 +55,15 @@ class Search:
                 continue
             text = source.fragment.text
             hit = next(match for match in WORD.finditer(text) if match.group().casefold() in anchors)
-            start = max(0, hit.start() - 180)
+            if len(text) <= MAX_EXCERPT:
+                start = 0
+            else:
+                start = max(0, hit.start() - 180)
+                if start > 0 and not text[start - 1].isspace():
+                    while start < hit.start() and not text[start].isspace():
+                        start += 1
+                    while start < hit.start() and text[start].isspace():
+                        start += 1
             quote = text[start:start + MAX_EXCERPT]
             key = (source.document.id, source.fragment.location.model_dump_json(), quote)
             if key in seen:

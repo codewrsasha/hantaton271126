@@ -44,6 +44,8 @@ def initialize(path: Path) -> None:
         db.execute("BEGIN IMMEDIATE")
         if not any(column[1] == "dialog_id" for column in db.execute("PRAGMA table_info(documents)")):
             db.execute(f"ALTER TABLE documents ADD COLUMN dialog_id TEXT NOT NULL DEFAULT '{LEGACY_DIALOG}'")
+        if not any(column[1] == "detached" for column in db.execute("PRAGMA table_info(documents)")):
+            db.execute("ALTER TABLE documents ADD COLUMN detached INTEGER NOT NULL DEFAULT 0")
         db.execute("CREATE INDEX IF NOT EXISTS documents_dialog_idx ON documents (dialog_id)")
 
 
@@ -84,7 +86,7 @@ def get_document(path: Path, document_id: UUID, dialog_id: UUID = LEGACY_DIALOG)
     """Read metadata for one document without loading the original BLOB."""
     with connection(path) as db:
         row = db.execute(
-            "SELECT id, filename, format, size_bytes, state, issue_json FROM documents WHERE id = ? AND dialog_id = ?",
+            "SELECT id, filename, format, size_bytes, state, issue_json FROM documents WHERE id = ? AND dialog_id = ? AND detached = 0",
             (str(document_id), str(dialog_id)),
         ).fetchone()
     return _document(row) if row is not None else None
@@ -93,7 +95,7 @@ def get_document(path: Path, document_id: UUID, dialog_id: UUID = LEGACY_DIALOG)
 def list_documents(path: Path, dialog_id: UUID = LEGACY_DIALOG) -> list[Document]:
     with connection(path) as db:
         rows = db.execute(
-            "SELECT id, filename, format, size_bytes, state, issue_json FROM documents WHERE dialog_id = ? ORDER BY rowid DESC",
+            "SELECT id, filename, format, size_bytes, state, issue_json FROM documents WHERE dialog_id = ? AND detached = 0 ORDER BY rowid DESC",
             (str(dialog_id),),
         ).fetchall()
 
@@ -103,7 +105,7 @@ def list_documents(path: Path, dialog_id: UUID = LEGACY_DIALOG) -> list[Document
 def read_original(path: Path, document_id: UUID, dialog_id: UUID) -> bytes | None:
     with connection(path) as db:
         row = db.execute(
-            "SELECT original FROM documents WHERE id = ? AND dialog_id = ?",
+            "SELECT original FROM documents WHERE id = ? AND dialog_id = ? AND detached = 0",
             (str(document_id), str(dialog_id)),
         ).fetchone()
     return row[0] if row else None
@@ -111,7 +113,7 @@ def read_original(path: Path, document_id: UUID, dialog_id: UUID) -> bytes | Non
 
 def count_documents(path: Path, dialog_id: UUID = LEGACY_DIALOG) -> int:
     with connection(path) as db:
-        return db.execute("SELECT COUNT(*) FROM documents WHERE dialog_id = ?", (str(dialog_id),)).fetchone()[0]
+        return db.execute("SELECT COUNT(*) FROM documents WHERE dialog_id = ? AND detached = 0", (str(dialog_id),)).fetchone()[0]
 
 
 def read_fragments(path: Path, document_id: UUID, dialog_id: UUID = LEGACY_DIALOG) -> list[Fragment]:
@@ -120,7 +122,17 @@ def read_fragments(path: Path, document_id: UUID, dialog_id: UUID = LEGACY_DIALO
         rows = db.execute(
             """SELECT text, location_json FROM document_fragments
                JOIN documents ON documents.id = document_fragments.document_id
-               WHERE document_id = ? AND dialog_id = ? ORDER BY ordinal""",
+               WHERE document_id = ? AND dialog_id = ? AND detached = 0 ORDER BY ordinal""",
             (str(document_id), str(dialog_id)),
         ).fetchall()
     return [Fragment(text, location_adapter.validate_json(location)) for text, location in rows]
+
+
+def detach(path: Path, document_id: UUID, dialog_id: UUID) -> bool:
+    with connection(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        ensure_open(db, dialog_id)
+        return db.execute(
+            "UPDATE documents SET detached = 1 WHERE id = ? AND dialog_id = ?",
+            (str(document_id), str(dialog_id)),
+        ).rowcount > 0

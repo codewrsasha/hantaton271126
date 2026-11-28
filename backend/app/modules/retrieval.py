@@ -1,0 +1,56 @@
+"""BM25, cosine ranking and reciprocal rank fusion for the public requirements."""
+import re
+from collections import Counter
+from dataclasses import dataclass
+from functools import lru_cache
+from math import log
+
+from .analysis.matching import terms
+
+POINT = re.compile(r"(?<!\w)(?:(?:под)?пункт(?:а|у|е|ом)?\s+|п\.\s*)(\d+(?:\.\d+)*)(?!\w|\.\d)")
+IDENTIFIER = re.compile(r"\bFSTEC117-[A-Z]+-\d+\b", re.I)
+TOKEN = re.compile(r"[\w-]+")
+STOP = {"приказ", "пункт", "требования", "фстэк", "найди", "покажи", "какие", "документ"}
+
+
+def tokenize(value: str) -> Counter:
+    return Counter(term for word in TOKEN.findall(value.casefold())
+                   for term in terms(word) - STOP)
+
+
+@lru_cache(maxsize=4)
+def sparse_index(rows: tuple[tuple[str, str], ...]):
+    documents = {identifier: tokenize(value) for identifier, value in rows}
+    lengths = {identifier: counts.total() for identifier, counts in documents.items()}
+    frequency = Counter(term for counts in documents.values() for term in counts)
+    return documents, lengths, frequency
+
+
+def bm25(rows: tuple[tuple[str, str], ...], query: str, limit: int) -> list[str]:
+    documents, lengths, frequency = sparse_index(rows)
+    words = tokenize(query)
+    matches = []
+    average = sum(lengths.values()) / max(len(lengths), 1) or 1
+    for identifier, counts in documents.items():
+        normalization = 1.2 * (0.25 + 0.75 * lengths[identifier] / average)
+        score = sum(log(1 + (len(rows) - frequency[word] + .5) / (frequency[word] + .5))
+                    * counts[word] * 2.2 / (counts[word] + normalization)
+                    for word in words.keys() & counts.keys())
+        if score:
+            matches.append((-score, identifier))
+    return [identifier for _, identifier in sorted(matches)[:limit]]
+
+
+@dataclass
+class Ranking:
+    exact: list[str]
+    sparse: list[str]
+    dense: list[str]
+
+    def fused(self) -> list[str]:
+        scores = Counter()
+        for ranking in (self.sparse, self.dense):
+            for rank, identifier in enumerate(ranking, 1):
+                scores[identifier] += 1 / (10 + rank)
+        exact = set(self.exact)
+        return self.exact + sorted(scores.keys() - exact, key=lambda key: (-scores[key], key))

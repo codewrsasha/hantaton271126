@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = ROOT / "frontend" / "dist"
+load_dotenv(ROOT / ".env", override=False)
 
 
 def database_path() -> Path:

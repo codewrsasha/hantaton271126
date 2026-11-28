@@ -71,6 +71,7 @@ class SuggestedEdit(BaseModel):
     evidence_index: int = Field(ge=0)
     reason: str = Field(min_length=1, max_length=400)
     replacement: str = Field(min_length=1, max_length=600)
+    guidance: str | None = Field(default=None, min_length=1, max_length=600)
     target: str | None = Field(default=None, min_length=1, max_length=650)
     alternative: str | None = Field(default=None, min_length=1, max_length=600)
 

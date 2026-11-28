@@ -1,3 +1,4 @@
+from datetime import date
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +11,16 @@ from .models import Metadata, parse_package
 
 router = APIRouter(prefix="/requirements", tags=["requirements"])
 SOURCE = Path(__file__).with_name("requirements-117-2026-05-08.json")
+
+
+DEFERRED_FROM = date(2027, 3, 1)
+DEFERRED_ID = "FSTEC117-MAIN-032"
+
+
+def applicable_revision_entries(entries: list[Requirement], as_of: date | None = None) -> list[Requirement]:
+    today = as_of or date.today()
+    # The bundled text for point 32 expires when its amended wording takes effect.
+    return [row for row in entries if row.requirement_id != DEFERRED_ID or today < DEFERRED_FROM]
 
 
 class FixedRevision(Metadata):

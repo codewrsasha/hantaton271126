@@ -1,0 +1,14 @@
+{
+  "sha256": "d994cdbec765afb9eef7c804943055f79eaecdbd2b0f4ea334a817731b7b589c",
+  "source_text_review": "pending",
+  "effective_date_exception": {
+    "id": "FSTEC117-MAIN-032",
+    "from": "2027-03-01",
+    "source": "https://publication.pravo.gov.ru/document/0001202608110006"
+  },
+  "verified": [
+    "JSON schema",
+    "unique requirement identifiers",
+    "source file hashes"
+  ]
+}

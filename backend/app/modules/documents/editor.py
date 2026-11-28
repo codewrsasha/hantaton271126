@@ -71,18 +71,20 @@ async def preview(request: Request):
             if result.format == 'docx':
                 with ZipFile(BytesIO(content)) as archive:
                     tree = docx.xml_part(archive, 'word/document.xml')
+                    ns = next((candidate for candidate in docx.WORD_NAMESPACES if tree.tag == candidate + 'document'), '{' + W + '}')
+                    styles = docx.read_styles(archive, set(archive.namelist()), ns)
                     blocks = []
-                    for p in tree.iter('{' + W + '}p'):
+                    for p in tree.iter(ns + 'p'):
                         runs = []
-                        for r in p.iter('{' + W + '}r'):
-                            separators = {f'{{{W}}}tab': '\t', f'{{{W}}}br': '\n', f'{{{W}}}cr': '\n'}
-                            text = ''.join((n.text or '') if n.tag == f'{{{W}}}t' else separators.get(n.tag, '') for n in r.iter())
-                            props = r.find('{' + W + '}rPr')
-                            runs.append({'text': text, **{name: props is not None and props.find('{' + W + '}' + tag) is not None for name, tag in [('bold', 'b'), ('italic', 'i'), ('underline', 'u')]}})
-                        props = p.find('{' + W + '}pPr')
-                        jc = props.find('{' + W + '}jc') if props is not None else None
-                        blocks.append({'runs': runs, 'heading': props is not None and props.find('{' + W + '}outlineLvl') is not None,
-                                       'align': jc.get('{' + W + '}val', 'left') if jc is not None else 'left'})
+                        for r in p.iter(ns + 'r'):
+                            separators = {f'{ns}tab': '\t', f'{ns}br': '\n', f'{ns}cr': '\n'}
+                            text = ''.join((n.text or '') if n.tag == f'{ns}t' else separators.get(n.tag, '') for n in r.iter())
+                            props = r.find(ns + 'rPr')
+                            runs.append({'text': text, **{name: props is not None and props.find(ns + tag) is not None for name, tag in [('bold', 'b'), ('italic', 'i'), ('underline', 'u')]}})
+                        props = p.find(ns + 'pPr')
+                        jc = props.find(ns + 'jc') if props is not None else None
+                        blocks.append({'runs': runs, 'heading': docx.is_heading(p, ns, styles),
+                                       'align': jc.get(ns + 'val', 'left') if jc is not None else 'left'})
             return {'format': result.format, 'paragraphs': [f.text for f in result.fragments], 'blocks': blocks,
                     'warning': result.issue.message if result.issue else None}
         except RejectedUpload as error:

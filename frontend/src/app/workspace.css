@@ -94,6 +94,7 @@
 .editor-paper::highlight(inspector-findings) { color: #8f1824; background-color: #ffd7dc; }
 .editor-corrections { display: grid; gap: 10px; font-size: 13px; overflow-wrap: anywhere; }
 .editor-corrections h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.editor-corrections-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .editor-corrections article { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: white; }
 .editor-corrections blockquote { margin: 0; padding: 8px 10px; border-left: 2px solid #26834f; color: #145c34; background: #edf8ef; white-space: pre-wrap; }
 .editor-corrections p { margin: 0 0 4px; }

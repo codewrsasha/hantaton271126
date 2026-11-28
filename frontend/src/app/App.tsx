@@ -15,6 +15,34 @@ function subscribe(update: () => void) {
   return () => window.removeEventListener('hashchange', update)
 }
 const getHash = () => window.location.hash.slice(1)
+const workspaceKey = 'fstec.workspace.v1'
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function readSavedWorkspace(threads: ReturnType<typeof readHistory>): { selected: string; editingFile: EditorSource | null } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(workspaceKey) ?? 'null') as {
+      selected?: unknown
+      editingDoc?: { filename?: unknown; documentId?: unknown; dialogId?: unknown } | null
+      editingDraft?: unknown
+    } | null
+    const id = raw?.selected
+    if (typeof id !== 'string' || !uuidPattern.test(id)) return { selected: crypto.randomUUID(), editingFile: null }
+    const thread = threads.find(t => t.id === id)
+    if (!thread && id !== legacyDialog) return { selected: crypto.randomUUID(), editingFile: null }
+    const doc = raw?.editingDoc
+    if (doc && typeof doc.filename === 'string' && doc.filename
+      && typeof doc.documentId === 'string' && uuidPattern.test(doc.documentId)
+      && doc.dialogId === id) {
+      return { selected: id, editingFile: { filename: doc.filename, documentId: doc.documentId, dialogId: id } }
+    }
+    if (raw?.editingDraft === true && thread?.drafting?.document) {
+      return { selected: id, editingFile: thread.drafting.document }
+    }
+    return { selected: id, editingFile: null }
+  } catch {
+    return { selected: crypto.randomUUID(), editingFile: null }
+  }
+}
 
 function citationHref(citation: Exchange['citations'][number]) {
   if (citation.source_url && /^https:\/\/publication\.pravo\.gov\.ru\/document\/\d+$/.test(citation.source_url)) {
@@ -27,7 +55,9 @@ export default function App() {
   const hash = useSyncExternalStore(subscribe, getHash)
   const [route, query] = hash.split('?')
   const [threads, setThreads] = useState(readHistory)
-  const [selected, setSelected] = useState<string>(() => crypto.randomUUID())
+  const initialWorkspace = useRef<{ selected: string; editingFile: EditorSource | null } | null>(null)
+  initialWorkspace.current ??= readSavedWorkspace(threads)
+  const [selected, setSelected] = useState<string>(initialWorkspace.current.selected)
   const activeDialog = useRef(selected)
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState<{ id: string; question: string } | null>(null)
@@ -37,7 +67,7 @@ export default function App() {
   const [archiveRefresh, setArchiveRefresh] = useState(0)
   const [uploadMessage, setUploadMessage] = useState('')
   const [staged, setStaged] = useState<File[]>([])
-  const [editingFile, setEditingFile] = useState<EditorSource | null>(null)
+  const [editingFile, setEditingFile] = useState<EditorSource | null>(initialWorkspace.current.editingFile)
   const draftRequest = useRef<string | null>(null)
   const [draftJob, setDraftJob] = useState<string | null>(null)
   const [draftError, setDraftError] = useState<{ id: string; message: string }>()
@@ -71,7 +101,7 @@ export default function App() {
   const analysis = analyses.state === 'ready' ? analyses.data[0] : undefined
   const currentJob = job?.id === selected ? job : null
   const serverAnalyzing = analysis?.state === 'queued' || analysis?.state === 'running'
-  const canChat = (hasFiles || turns.length > 0 || staged.length > 0) && !currentJob && !serverAnalyzing
+  const canChat = !currentJob && !serverAnalyzing
   const canSend = canChat && !pending && !job && !editingFile && deleting !== selected
   const canCheck = !pending && !job && !serverAnalyzing && deleting !== selected
   const waiting = pending?.id === selected ? pending.question : null
@@ -84,6 +114,18 @@ export default function App() {
     try { localStorage.setItem(historyKey, JSON.stringify(threads)); setStorageError(false) }
     catch { setStorageError(true) }
   }, [threads])
+  useEffect(() => {
+    try {
+      const state = {
+        selected,
+        editingDoc: editingFile && 'documentId' in editingFile
+          ? { filename: editingFile.filename, documentId: editingFile.documentId, dialogId: editingFile.dialogId }
+          : null,
+        editingDraft: Boolean(editingFile && 'blocks' in editingFile),
+      }
+      localStorage.setItem(workspaceKey, JSON.stringify(state))
+    } catch { /* ignore storage quota errors */ }
+  }, [selected, editingFile])
   useEffect(() => { setHistoryOpen(false) }, [hash])
   useEffect(() => {
     if (!serverAnalyzing || currentJob) return
@@ -110,6 +152,7 @@ export default function App() {
     setUploadMessage('')
     setStaged([])
     setEditingFile(null)
+    setEditorRun(undefined)
     setHistoryOpen(false)
     window.location.hash = 'chat'
     requestAnimationFrame(() => input.current?.focus())
@@ -320,6 +363,8 @@ export default function App() {
               <button type="button" disabled={!canCheck} onClick={() => fileInput.current?.click()}>Прикрепить файл</button>
               {hasFiles && !staged.length && <button type="button" disabled={!canCheck}
                 onClick={() => documents.state === 'ready' && void submitForAnalysis([], documents.data.slice(0, 16).map(doc => doc.id))}>Проверить загруженные файлы</button>}
+              {['Пункт 1', 'Управление доступом', 'Классы защищённости'].map(item =>
+                <button type="button" key={item} disabled={!canSend} onClick={() => void send(item)}>{item}</button>)}
             </div>
           </section>
           {!hasFiles && !staged.length && <section aria-labelledby="draft-title">
@@ -339,7 +384,7 @@ export default function App() {
           onOpen={openDocument} />}
         {(turns.length > 0 || waiting) && <div className="transcript">{turns.map((turn, index) => <div key={index} className="exchange">
           <p className="user-message">{turn.question}</p>
-          <div className="response"><strong>{turn.generated === false ? 'Инспектор' : turn.document_evidence ? 'Инспектор · Qwen3 4B' : 'Поиск по приказу'}</strong>
+          <div className="response"><strong>{turn.generated === false ? 'Инспектор' : turn.document_evidence ? 'Инспектор · ФСТЭК' : 'Поиск по приказу'}</strong>
             {turn.attachment && <AnswerAttachment filename={turn.attachment.filename} format={turn.attachment.format}
               disabled={!!editingFile || !!staged.length || !!currentJob || serverAnalyzing}
               onOpen={() => { if (turn.attachment) openDocument(turn.attachment) }} />}
@@ -383,7 +428,7 @@ export default function App() {
     </main>
 
     {editingFile && <AttachmentEditor source={editingFile}
-      corrections={'documentId' in editingFile ? documentCorrections(editorRun, editingFile.documentId) : []}
+      corrections={'documentId' in editingFile ? documentCorrections(editorRun ?? analysis, editingFile.documentId) : []}
       onClose={() => setEditingFile(null)} onSave={(file, blocks) => {
         if (activeDialog.current !== selected) return
         if ('blocks' in editingFile) {

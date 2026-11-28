@@ -85,6 +85,7 @@ export interface AnalysisResult extends Requirement {
     evidence_index: number
     reason: string
     replacement: string
+    guidance?: string | null
     target?: string | null
     alternative?: string | null
   } | null

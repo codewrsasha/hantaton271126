@@ -1,0 +1,29 @@
+{
+  "retrieval": [
+    {
+      "query": "пункт 55",
+      "expected_first": "FSTEC117-MAIN-055",
+      "found": [
+        "FSTEC117-MAIN-055"
+      ],
+      "passed": true
+    },
+    {
+      "query": "приложение пункт 10",
+      "expected_first": "FSTEC117-APP-010",
+      "found": [
+        "FSTEC117-APP-010"
+      ],
+      "passed": true
+    },
+    {
+      "query": "FSTEC117-MAIN-036",
+      "expected_first": "FSTEC117-MAIN-036",
+      "found": [
+        "FSTEC117-MAIN-036"
+      ],
+      "passed": true
+    }
+  ],
+  "expert_review_scenarios": "pending"
+}

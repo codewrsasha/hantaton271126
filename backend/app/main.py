@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from . import dialogs
 from .config import FRONTEND_DIST, database_path, document_max_bytes
 from .db import check_database
-from .modules import analysis, chat, dashboard, documents, drafting, reports, requirements
+from .modules import analysis, chat, dashboard, documents, drafting, knowledge_api, reports, requirements
 
 
 class Health(BaseModel):
@@ -56,7 +56,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             raise HTTPException(503, "SQLite is unavailable") from error
         return Health()
 
-    for module in (dashboard, documents, requirements, analysis, reports, chat, drafting):
+    for module in (dashboard, documents, drafting, requirements, analysis, reports, chat, knowledge_api):
         api.include_router(module.router)
 
     app.include_router(api)

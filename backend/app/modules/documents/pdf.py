@@ -6,6 +6,7 @@ from pypdf import PdfReader, apply_configuration
 from pypdf.errors import LimitReachedError
 
 from ...contracts import PdfLocation
+from . import ocr
 from .models import DocumentIssue, Extraction, Fragment, RejectedUpload
 from .pdf_text import paragraphs
 
@@ -67,9 +68,11 @@ def read_pages(content: bytes) -> Extraction:
 
     reader_warning = diagnostic.get()
     result = Extraction("pdf")
-    empty_pages = error_pages = total_chars = 0
-    affected_pages: list[int] = []
-    limit_reached = False
+    page_texts: dict[int, str] = {}
+    warning_pages: set[int] = set()
+    ocr_candidates: list[int] = []
+    ocr_allowed = ocr.is_enabled()
+
     for number, page in enumerate(reader.pages, start=1):
         diagnostic.set(False)
         try:
@@ -79,7 +82,24 @@ def read_pages(content: bytes) -> Extraction:
         except Exception:
             text = ""
             diagnostic.set(True)
-        warning = diagnostic.get()
+        if diagnostic.get():
+            warning_pages.add(number)
+        elif not text and ocr_allowed and ocr.page_has_scan_image(page):
+            ocr_candidates.append(number)
+        page_texts[number] = text
+
+    if ocr_candidates:
+        ocr_texts = ocr.extract_pages_ocr(content, ocr_candidates)
+        for number, recognized in ocr_texts.items():
+            if recognized and not page_texts.get(number):
+                page_texts[number] = recognized
+
+    empty_pages = error_pages = total_chars = 0
+    affected_pages: list[int] = []
+    limit_reached = False
+    for number in range(1, page_count + 1):
+        text = page_texts.get(number, "")
+        warning = number in warning_pages
         if warning:
             error_pages += 1
         elif not text:

@@ -2,13 +2,20 @@
 .env
 .env.*
 !.env.example
-data/
+data/*
+!data/test_documents/
+!data/test_documents/**
+!data/knowledge_base/
+!data/knowledge_base/vectors.sqlite3
 uploads/
-models/
+models/*
+!models/Modelfile.fstec-expert
+!models/Modelfile.fstec-fast
 wheelhouse/
 synthetic_test_documents/
 *.sqlite
 *.sqlite3
+!data/knowledge_base/vectors.sqlite3
 *.db
 *.sqlite-wal
 *.sqlite-shm
@@ -16,6 +23,7 @@ synthetic_test_documents/
 *.sqlite3-shm
 *.db-wal
 *.db-shm
+*.zip
 
 # Python
 .venv/
@@ -36,3 +44,4 @@ dist/
 .idea/
 Thumbs.db
 .DS_Store
+backup_*/

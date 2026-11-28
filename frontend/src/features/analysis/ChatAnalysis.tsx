@@ -8,14 +8,19 @@ export function locationLabel(location: Location) {
 }
 
 export function documentCorrections(run: AnalysisRun | undefined, id: string): DocumentCorrection[] {
+  const seen: string[] = []
   return run?.results.flatMap(result => {
     const edit = result.suggested_edit
     if (!edit) return []
     const evidence = result.evidence[edit.evidence_index]
     if (evidence?.document_id !== id) return []
+    const target = edit.target ?? evidence.excerpt
+    const norm = target.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru')
+    if (seen.some(item => item === norm || item.includes(norm) || norm.includes(item))) return []
+    seen.push(norm)
     return [{
       id: result.requirement_id, clause: result.source_reference.clause,
-      target: edit.target ?? evidence.excerpt,
+      target,
       replacement: edit.replacement,
       confirmExcerpt: !edit.target,
     }]
@@ -57,7 +62,7 @@ export function ChatAnalysis({ run, onRetry, onOpen, busy, editingDocumentId }: 
     {run.model_review_error && <p role="alert">{run.model_review_error}</p>}
     {run.state === 'completed' && <>
       <p>Сопоставлено пунктов: {run.results.length}. Разобрано моделью: {run.model_reviewed_count ?? 0}. Недостаточно данных: {insufficient}.</p>
-      {run.model_review === 'completed' && <p className="muted">Показано до двух наиболее существенных замечаний.</p>}
+      {run.model_review === 'completed' && suggestions.length > 0 && <p className="muted">Найдено замечаний: {suggestions.length} по {run.model_reviewed_count ?? 0} проверенным фрагментам.</p>}
       {run.model_review === 'completed' && (suggestions.length
         ? <h3>Возможные противоречия: {conflicts}. Требуют уточнения: {suggestions.length - conflicts}.</h3>
         : <p>Модель не предложила правок по рассмотренным фрагментам.</p>)}
@@ -78,9 +83,14 @@ export function ChatAnalysis({ run, onRetry, onOpen, busy, editingDocumentId }: 
         <h4>Проблемный фрагмент</h4>
         <blockquote>{edit.target ?? item.excerpt}</blockquote>
         <small>{item.filename} · {locationLabel(item.location)}</small>
-        <h4>Варианты исправления</h4>
-        {[edit.replacement, ...(edit.alternative && edit.alternative !== edit.replacement ? [edit.alternative] : [])].map(replacement =>
-          <p key={replacement} className="chat-answer">{replacement}</p>)}
+        {edit.guidance ? <>
+          <h4>Комментарий для специалиста</h4>
+          <p className="chat-answer">{edit.guidance}</p>
+        </> : <>
+          <h4>Варианты исправления</h4>
+          {[edit.replacement, ...(edit.alternative && edit.alternative !== edit.replacement ? [edit.alternative] : [])].map(replacement =>
+            <p key={replacement} className="chat-answer">{replacement}</p>)}
+        </>}
       </article>
     })}
     {retry && <button className="quiet-button" type="button" disabled={busy} onClick={() => onRetry(run.document_ids)}>Повторить проверку моделью</button>}

@@ -1,0 +1,411 @@
+{
+  "documents": [
+    {
+      "filename": "01_tech_passport_gis_k3.docx",
+      "bytes": 3936,
+      "state": "extracted",
+      "fragments": 27,
+      "sections": [
+        "1. Общие сведения о пользовательском сегменте ГИС",
+        "2. Условия эксплуатации, архитектура и полномочия пользователей",
+        "3. Состав средств защиты информации и сведения о сертификации",
+        "4. Сведения об аттестации и контроле уровня защищённости",
+        "5. Ответственный за обеспечение защиты информации",
+        "ТЕХНИЧЕСКИЙ ПАСПОРТ пользовательского сегмента № 112 ГИС «Образовательный портал»"
+      ],
+      "issue": null
+    },
+    {
+      "filename": "02_act_classification_is.docx",
+      "bytes": 2732,
+      "state": "extracted",
+      "fragments": 11,
+      "sections": [
+        "1. Общие сведения о классифицируемой системе",
+        "2. Оценка уровня значимости информации и масштаба системы",
+        "3. Присвоенный класс защищённости и утверждение документа",
+        "АКТ классификации государственной информационной системы «Региональный реестр субсидий»"
+      ],
+      "issue": null
+    },
+    {
+      "filename": "03_policy_ib_draft.docx",
+      "bytes": 2987,
+      "state": "extracted",
+      "fragments": 10,
+      "sections": [
+        "1. Область действия и объекты защиты",
+        "2. Внутренние стандарты, регламенты и назначение ответственных",
+        "3. Взаимодействие с подрядными организациями",
+        "ПОЛИТИКА защиты информации ГБУ «Центр цифрового развития» (проект)"
+      ],
+      "issue": null
+    },
+    {
+      "filename": "04_reglament_backup_vuln_updates.docx",
+      "bytes": 2897,
+      "state": "extracted",
+      "fragments": 12,
+      "sections": [
+        "1. Общие положения",
+        "2. Резервное копирование и восстановление значимых функций",
+        "3. Управление уязвимостями",
+        "4. Управление обновлениями программного обеспечения",
+        "РЕГЛАМЕНТ резервного копирования, управления уязвимостями и обновлениями ИС (К2)"
+      ],
+      "issue": null
+    },
+    {
+      "filename": "05_reglament_monitoring_access_ai.docx",
+      "bytes": 2783,
+      "state": "extracted",
+      "fragments": 10,
+      "sections": [
+        "1. Мониторинг информационной безопасности",
+        "2. Контроль уровня защищённости и оценка показателей Кзи и Узи",
+        "3. Использование сервисов искусственного интеллекта",
+        "РЕГЛАМЕНТ мониторинга ИБ, контроля защищённости и применения сервисов ИИ"
+      ],
+      "issue": null
+    }
+  ],
+  "retrieval_eval": {
+    "total_cases": 15,
+    "hit_at_1": 0.9333,
+    "recall_at_3": 1.0,
+    "hit_any_rate": 1.0,
+    "hits_top1": 14,
+    "hits_top3": 15,
+    "hits_any": 15,
+    "cases": [
+      {
+        "id": "EVAL-01",
+        "mode": "document_fragment",
+        "document": "01_tech_passport_gis_k3.docx",
+        "description": "Совмещение привилегированных ролей и отсутствие MFA у Оператора",
+        "expected_any": [
+          "FSTEC117-MAIN-048"
+        ],
+        "found": [
+          "FSTEC117-MAIN-048",
+          "FSTEC117-MAIN-010",
+          "FSTEC117-MAIN-011"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-02",
+        "mode": "document_fragment",
+        "document": "01_tech_passport_gis_k3.docx",
+        "description": "ПО удалённого доступа Ассистент 6 без мер защиты и MFA",
+        "expected_any": [
+          "FSTEC117-MAIN-046"
+        ],
+        "found": [
+          "FSTEC117-MAIN-046",
+          "FSTEC117-MAIN-042",
+          "FSTEC117-MAIN-048"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-03",
+        "mode": "document_fragment",
+        "document": "01_tech_passport_gis_k3.docx",
+        "description": "Истёкшие сертификаты на СЗИ и отсутствие класса защиты/доверия",
+        "expected_any": [
+          "FSTEC117-MAIN-071",
+          "FSTEC117-MAIN-072"
+        ],
+        "found": [
+          "FSTEC117-MAIN-072",
+          "FSTEC117-MAIN-031",
+          "FSTEC117-MAIN-071"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-04",
+        "mode": "document_fragment",
+        "document": "01_tech_passport_gis_k3.docx",
+        "description": "Не подтверждена аттестация ГИС до начала обработки информации",
+        "expected_any": [
+          "FSTEC117-MAIN-065"
+        ],
+        "found": [
+          "FSTEC117-MAIN-065",
+          "FSTEC117-MAIN-002",
+          "FSTEC117-MAIN-043"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-05",
+        "mode": "document_fragment",
+        "document": "01_tech_passport_gis_k3.docx",
+        "description": "Ответственный за ИБ — специалист по кадрам без полномочий и переподготовки",
+        "expected_any": [
+          "FSTEC117-MAIN-018",
+          "FSTEC117-MAIN-019",
+          "FSTEC117-MAIN-020"
+        ],
+        "found": [
+          "FSTEC117-MAIN-019",
+          "FSTEC117-MAIN-018",
+          "FSTEC117-MAIN-024"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-06",
+        "mode": "document_fragment",
+        "document": "02_act_classification_is.docx",
+        "description": "Неверный класс защищённости К3 при УЗ 2 и региональном масштабе + нет утверждения акта",
+        "expected_any": [
+          "FSTEC117-APP-007",
+          "FSTEC117-APP-010",
+          "FSTEC117-APP-006"
+        ],
+        "found": [
+          "FSTEC117-APP-010",
+          "FSTEC117-APP-001",
+          "FSTEC117-APP-007"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-07",
+        "mode": "document_fragment",
+        "document": "03_policy_ib_draft.docx",
+        "description": "Политика охватывает только 1 из 3 ИС организации",
+        "expected_any": [
+          "FSTEC117-MAIN-015",
+          "FSTEC117-MAIN-014"
+        ],
+        "found": [
+          "FSTEC117-MAIN-015",
+          "FSTEC117-MAIN-012",
+          "FSTEC117-MAIN-014"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-08",
+        "mode": "document_fragment",
+        "document": "03_policy_ib_draft.docx",
+        "description": "Подрядчики работают на промышленном сервере без стендов и ознакомления",
+        "expected_any": [
+          "FSTEC117-MAIN-058",
+          "FSTEC117-MAIN-016"
+        ],
+        "found": [
+          "FSTEC117-MAIN-016",
+          "FSTEC117-MAIN-058",
+          "FSTEC117-MAIN-026"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-09",
+        "mode": "document_fragment",
+        "document": "04_reglament_backup_vuln_updates.docx",
+        "description": "Интервал восстановления 14 дней для К2 вместо 7 и отсутствие проверок копий",
+        "expected_any": [
+          "FSTEC117-MAIN-053",
+          "FSTEC117-MAIN-055"
+        ],
+        "found": [
+          "FSTEC117-MAIN-055",
+          "FSTEC117-MAIN-053",
+          "FSTEC117-MAIN-052"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-10",
+        "mode": "document_fragment",
+        "document": "04_reglament_backup_vuln_updates.docx",
+        "description": "Сроки устранения критических (30 дней) и высоких (90 дней) уязвимостей",
+        "expected_any": [
+          "FSTEC117-MAIN-038"
+        ],
+        "found": [
+          "FSTEC117-MAIN-038",
+          "FSTEC117-MAIN-039",
+          "FSTEC117-MAIN-053"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-11",
+        "mode": "document_fragment",
+        "document": "04_reglament_backup_vuln_updates.docx",
+        "description": "Автоустановка обновлений в промышленный контур без тестирования",
+        "expected_any": [
+          "FSTEC117-MAIN-039"
+        ],
+        "found": [
+          "FSTEC117-MAIN-039",
+          "FSTEC117-MAIN-058",
+          "FSTEC117-APP-003"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-12",
+        "mode": "document_fragment",
+        "document": "05_reglament_monitoring_access_ai.docx",
+        "description": "Мониторинг ИБ локальный без отчётов и ГОСТ Р 59547-2021",
+        "expected_any": [
+          "FSTEC117-MAIN-049"
+        ],
+        "found": [
+          "FSTEC117-MAIN-049",
+          "FSTEC117-MAIN-067",
+          "FSTEC117-MAIN-011"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-13",
+        "mode": "document_fragment",
+        "document": "05_reglament_monitoring_access_ai.docx",
+        "description": "Контроль защищённости раз в 5 лет вместо 3 лет и отсутствие оценки Кзи/Узи",
+        "expected_any": [
+          "FSTEC117-MAIN-067",
+          "FSTEC117-MAIN-066",
+          "FSTEC117-MAIN-031"
+        ],
+        "found": [
+          "FSTEC117-MAIN-032",
+          "FSTEC117-MAIN-031",
+          "FSTEC117-MAIN-057"
+        ],
+        "hit_top1": false,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-14",
+        "mode": "document_fragment",
+        "document": "05_reglament_monitoring_access_ai.docx",
+        "description": "Передача информации ограниченного доступа во внешний облачный ИИ без контроля",
+        "expected_any": [
+          "FSTEC117-MAIN-060",
+          "FSTEC117-MAIN-061"
+        ],
+        "found": [
+          "FSTEC117-MAIN-060",
+          "FSTEC117-MAIN-061",
+          "FSTEC117-MAIN-040"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      },
+      {
+        "id": "EVAL-15",
+        "mode": "draft_query",
+        "document": "02_act_classification_is.docx",
+        "description": "Генерация черновика Акта классификации ИС через DOCUMENT_TEMPLATES + RAG",
+        "expected_any": [
+          "FSTEC117-APP-010",
+          "FSTEC117-APP-001",
+          "FSTEC117-APP-006",
+          "FSTEC117-APP-007"
+        ],
+        "found": [
+          "FSTEC117-APP-010",
+          "FSTEC117-APP-001",
+          "FSTEC117-APP-002",
+          "FSTEC117-APP-003",
+          "FSTEC117-APP-006",
+          "FSTEC117-APP-007"
+        ],
+        "hit_top1": true,
+        "hit_top3": true,
+        "hit_any": true
+      }
+    ]
+  },
+  "live_review": [
+    {
+      "filename": "01_tech_passport_gis_k3.docx",
+      "http": 200,
+      "seconds": 52.17,
+      "generated": true,
+      "schema_valid": true,
+      "findings_count": 1,
+      "citations": [
+        "FSTEC117-MAIN-014",
+        "FSTEC117-MAIN-072",
+        "FSTEC117-MAIN-071"
+      ],
+      "findings": [
+        {
+          "category": "противоречие",
+          "normative_label": "Н1",
+          "evidence_label": "Д1",
+          "observation": "Ответственным за ИБ выделена кадровая функция, отсутствуют внутренние стандарты и регламенты по защите информации.",
+          "applicability": "В организации должна быть создана структура или назначены специалисты с полномочиями по организации защиты информации.",
+          "minimal": "Выявить состав ответственных за ИБ, определить область их деятельности и закрепить обязанности в должностных документах.",
+          "expanded": "Определить функции и полномочия ответственного лица или структурного подразделения по организации защиты информации, создать необходимые стандарты и регламенты. Подтверждение: Документ «Регламент управления деятельностью по защите информации».",
+          "question": "Как организовано управление ИБ и кто назначил ответственных лица?",
+          "planned": null
+        }
+      ],
+      "answer_preview": "Наблюдение З1 · противоречие [Н1] [Д1]\nОтветственным за ИБ выделена кадровая функция, отсутствуют внутренние стандарты и регламенты по защите информации.\nПрименимость: В организации должна быть создана структура или назначены специалисты с полномочиями по организации защиты информации.\n\nПравки З1\nМинимальная: Выявить состав ответственных за ИБ, определить область их деятельности и закрепить обязан"
+    },
+    {
+      "filename": "04_reglament_backup_vuln_updates.docx",
+      "http": 200,
+      "seconds": 49.83,
+      "generated": true,
+      "schema_valid": true,
+      "findings_count": 1,
+      "citations": [
+        "FSTEC117-MAIN-039",
+        "FSTEC117-MAIN-038",
+        "FSTEC117-MAIN-055"
+      ],
+      "findings": [
+        {
+          "category": "противоречие",
+          "normative_label": "Н1",
+          "evidence_label": "Д4",
+          "observation": "В контуре промышленной системы применена автоматическая установка обновлений без проверки целостности и тестирования.",
+          "applicability": "Контроль актуальности и применения политики управления обновлениями по отношению к актуальным версиям ПО и ПАК.",
+          "minimal": "В [регламенте] закрепить проверку целостности, тестирование до промышленной эксплуатации и запрет несанкционированных установок.",
+          "expanded": "Описать порядок получения, проверки целостности, тестирования на стенде и применения обновлений в контурах промышленной эксплуатации с соблюдением сроков устранения критических и высоких уязвимостей.",
+          "question": "Какие требования устанавливает [регламент/стандарт] к проверке целостности, тестированию на стенде и порядку применения обновлений в промышленной среде?",
+          "planned": null
+        }
+      ],
+      "answer_preview": "Наблюдение З1 · противоречие [Н1] [Д4]\nВ контуре промышленной системы применена автоматическая установка обновлений без проверки целостности и тестирования.\nПрименимость: Контроль актуальности и применения политики управления обновлениями по отношению к актуальным версиям ПО и ПАК.\n\nПравки З1\nМинимальная: В [регламенте] закрепить проверку целостности, тестирование до промышленной эксплуатации и за"
+    }
+  ]
+}

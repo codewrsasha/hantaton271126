@@ -6,8 +6,6 @@ anyio==4.16.0
     # via starlette
 click==8.5.1
     # via uvicorn
-dawg2-python==0.9.0
-    # via pymorphy3
 defusedxml==0.7.1
     # via -r backend/requirements.in
 fastapi==0.123.10
@@ -22,18 +20,12 @@ pydantic==2.12.5
     #   fastapi
 pydantic-core==2.41.5
     # via pydantic
-pymorphy3==2.0.6
-    # via -r backend/requirements.in
-pymorphy3-dicts-ru==2.4.417150.4580142
-    # via pymorphy3
 pypdf==7.2.0
     # via -r backend/requirements.in
 python-dotenv==1.2.1
     # via -r backend/requirements.in
 python-multipart==0.0.34
     # via -r backend/requirements.in
-setuptools==84.2.1
-    # via pymorphy3
 starlette==0.50.0
     # via fastapi
 striprtf==0.0.35

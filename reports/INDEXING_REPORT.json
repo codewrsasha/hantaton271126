@@ -1,0 +1,6 @@
+{
+  "lexical_entries": 84,
+  "vectors": 84,
+  "embedding_model": "qwen3-embedding:0.6b",
+  "error": null
+}

@@ -1,0 +1,22 @@
+{
+  "total_examples": 304,
+  "train_examples": 278,
+  "val_examples": 26,
+  "task_counts": {
+    "audit_eval": 14,
+    "audit_fail": 25,
+    "audit_pass": 25,
+    "audit_unclear": 25,
+    "draft": 17,
+    "edit": 25,
+    "qa": 84,
+    "review_eval": 14,
+    "review_gap": 25,
+    "review_multi": 25,
+    "review_ok": 25
+  },
+  "seed": 42,
+  "schema_validated": true,
+  "train_file": "fstec117_train.jsonl",
+  "val_file": "fstec117_val.jsonl"
+}

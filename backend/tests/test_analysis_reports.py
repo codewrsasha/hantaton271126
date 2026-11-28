@@ -172,6 +172,23 @@ class AnalysisReportsTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.ollama.answer", return_value="Ответ тестовой модели."):
             self.assertEqual((await self.api("POST", path, data, dialog=dialog))[0], 200)
 
+    async def test_document_review_uses_the_uploaded_text_and_linked_review_cards(self):
+        dialog = uuid4()
+        doc = await self.upload(docx(paragraph("Проверки восстановления значимых функций из резервных копий.")),
+                                "sample.docx", dialog=dialog)
+        with patch("app.modules.vector_index.load", return_value={}), \
+             patch("app.ollama.answer", return_value="Предварительное замечание [Н1].") as answer:
+            status, response = await self.api("POST", "/api/v1/chat/messages",
+                                              {"question": "Разбор документа"}, dialog=dialog)
+        self.assertEqual(status, 200)
+        self.assertEqual(response["document_evidence"][0]["document_id"], doc)
+        self.assertFalse(response["generated"])
+        self.assertIn("Вопрос З1", response["answer"])
+        messages = answer.call_args.args[0]
+        payload = json.loads(messages[1]["content"])
+        self.assertIn("FSTEC117-MAIN-055", payload["справочные карточки"])
+        self.assertNotIn("ответы специалиста и следующие действия", payload)
+
     async def test_chat_reads_selected_document_and_reports_limits(self):
         first, second = uuid4(), uuid4()
         source = await self.upload(pdf("Synthetic procedure", "Last page"), "own.pdf", dialog=first)
@@ -342,6 +359,139 @@ class AnalysisReportsTests(unittest.IsolatedAsyncioTestCase):
             code, run = await self.api("POST", ANALYSES, {"document_ids": [document], "use_model": True})
         self.assertEqual((code, run["model_review"]), (201, "completed"))
         self.assertTrue(all(item["suggested_edit"] is None for item in run["results"]))
+
+    async def test_model_findings_resolve_sentence_index_and_deduplicate_excerpts(self):
+        from app.modules.analysis import model_review
+        self.assertEqual(
+            model_review.split_sentences("2.3. Сведения о ЦОД. Аттестация не проведена."),
+            ["2.3. Сведения о ЦОД.", "Аттестация не проведена."],
+        )
+        await self.activate("synthetic-a")
+        document = await self.upload(pdf(PDF_TEXT), "synthetic.pdf")
+        with patch("app.ollama.answer", return_value=json.dumps({"findings": [{
+            "pair": 1, "sentence": 1, "kind": "needs_clarification",
+            "reason": "Уточнить срок.", "guidance": "Согласуйте план и закрепите ответственных.",
+            "replacement": "План мероприятий утверждён и выполняется в установленные сроки.",
+            "alternative": "План мероприятий утверждён и выполняется в установленные сроки.",
+        }]})):
+            code, run = await self.api("POST", ANALYSES, {"document_ids": [document], "use_model": True})
+        self.assertEqual((code, run["model_review"]), (201, "completed"))
+        edit = run["results"][0]["suggested_edit"]
+        self.assertIsNotNone(edit)
+        self.assertEqual(edit["target"], PDF_TEXT)
+        self.assertEqual(edit["guidance"], "Согласуйте план и закрепите ответственных.")
+        self.assertEqual(edit["replacement"], "План мероприятий утверждён и выполняется в установленные сроки.")
+        self.assertIsNone(edit["alternative"])
+        code, report = await self.api("POST", REPORTS, {"analysis_id": run["id"]})
+        self.assertEqual(code, 201)
+        _, _, html = await self.request("GET", f"{REPORTS}/{report['id']}/download")
+        self.assertIn("Согласуйте план и закрепите ответственных.".encode(), html)
+
+    async def test_model_review_checks_multiple_sections_per_pair(self):
+        await self.activate("synthetic-b", query="Synthetic telemetry encryption retention")
+        content = docx(
+            paragraph("Раздел первый", heading=True)
+            + paragraph("Synthetic telemetry encryption без аттестации и с общим паролем.")
+            + paragraph("Раздел второй", heading=True)
+            + paragraph("Unrelated zebra botanical без резервного копирования и проверки восстановления.")
+        )
+        document = await self.upload(content, "multi.docx")
+        with patch("app.ollama.answer", side_effect=[
+            json.dumps({"findings": [{
+                "pair": 1, "sentence": 1, "kind": "possible_conflict",
+                "reason": "Без аттестации.", "replacement": "Провести аттестацию до эксплуатации.",
+            }]}),
+            json.dumps({"findings": [{
+                "pair": 1, "sentence": 1, "kind": "possible_conflict",
+                "reason": "Нет проверок восстановления.", "replacement": "Проводить проверки восстановления по графику.",
+            }]}),
+        ]) as answer:
+            code, run = await self.api("POST", ANALYSES, {"document_ids": [document], "use_model": True})
+        self.assertEqual((code, run["model_review"]), (201, "completed"))
+        self.assertGreaterEqual(answer.call_count, 2)
+        edits = [item["suggested_edit"] for item in run["results"] if item["suggested_edit"]]
+        self.assertEqual(len(edits), 2)
+
+    async def test_matching_preserves_word_boundaries_and_review_deduplicates_overlaps(self):
+        from app.modules.analysis import matching, model_review
+        await self.activate("synthetic-b", query="Synthetic telemetry encryption retention")
+        long_text = " ".join(["Вводное описание"] * 40) + " Synthetic telemetry encryption disabled."
+        doc_id = await self.upload(docx(paragraph(long_text) + paragraph("Unrelated zebra botanical disabled.")), "bounds.docx")
+        run = await self.launch(doc_id)
+        excerpt = run["results"][0]["evidence"][0]["excerpt"]
+        self.assertTrue(excerpt.startswith(("Вводное", "Synthetic")))
+        for result in run["results"]:
+            if result["requirement_id"] == "SYN-01":
+                self.assertFalse(long_text.split()[0] != excerpt.split()[0] and excerpt[0].islower())
+
+        short_text = "Классификация системы «Сетевой город» без аттестации и модели угроз."
+        short_doc_id = await self.upload(docx(paragraph(short_text)), "short.docx")
+        short_run = await self.launch(short_doc_id)
+        for res in short_run["results"]:
+            if res["evidence"]:
+                self.assertEqual(res["evidence"][0]["excerpt"], short_text)
+
+        same_sentence = "Политика и права доступа без аттестации и без шифрования."
+        dup_id = await self.upload(docx(
+            paragraph("Раздел", heading=True)
+            + paragraph(same_sentence + " Synthetic telemetry encryption disabled. Unrelated zebra botanical.")
+        ), "dup.docx")
+        with patch("app.ollama.answer", side_effect=[
+            json.dumps({"findings": [{
+                "pair": 1, "sentence": 1, "kind": "possible_conflict",
+                "reason": "Нарушение 1.", "guidance": "Проверьте 1.",
+                "replacement": "Правка 1.",
+            }]}),
+            json.dumps({"findings": [{
+                "pair": 1, "sentence": 1, "kind": "possible_conflict",
+                "reason": "Нарушение 2.", "guidance": "Проверьте 2.",
+                "replacement": "Правка 2.",
+            }]}),
+        ]):
+            code, dup_run = await self.api("POST", ANALYSES, {"document_ids": [dup_id], "use_model": True})
+        self.assertEqual((code, dup_run["model_review"]), (201, "completed"))
+        dup_edits = [item["suggested_edit"] for item in dup_run["results"] if item["suggested_edit"]]
+        self.assertEqual(len(dup_edits), 1)
+
+    async def test_clean_fragments_skip_model_nitpicks_on_full_catalog(self):
+        from datetime import date
+
+        entries = [
+            Requirement(
+                requirement_id=f"REQ-{i:02d}",
+                requirement_text=f"Политика защиты информации и резервное копирование пункт {i}.",
+                source_reference=RegulatorySource(order_number="117", revision="synthetic-full", clause=f"Пункт {i}"),
+            )
+            for i in range(1, 13)
+        ]
+        meta = FixedRevision(
+            order_number="117", revision="synthetic-full", revision_date=date(2026, 5, 8),
+            obtained_on=date(2026, 5, 9), source="Тест", sha256="b" * 64, requirement_count=len(entries),
+        )
+        clean_docx = docx(
+            paragraph("Политика", heading=True)
+            + paragraph("Политика защиты информации утверждена и охватывает все сегменты ГИС; резервное копирование и проверки восстановления выполняются по графику.")
+        )
+        with patch("app.modules.analysis.catalog.catalog", return_value=Catalog(revision=meta, entries=entries)):
+            clean_id = await self.upload(clean_docx, "clean.docx")
+            with patch("app.ollama.answer") as answer:
+                code, run = await self.api("POST", ANALYSES, {"document_ids": [clean_id], "use_model": True})
+            self.assertEqual((code, run["model_review"], run["model_reviewed_count"]), (201, "completed", 0))
+            answer.assert_not_called()
+            self.assertTrue(all(item["suggested_edit"] is None for item in run["results"]))
+
+            bad_docx = docx(
+                paragraph("Политика", heading=True)
+                + paragraph("Политика защиты информации не разрабатывалась и не утверждалась.")
+            )
+            bad_id = await self.upload(bad_docx, "bad.docx")
+            with patch("app.ollama.answer", return_value=json.dumps({"findings": [{
+                "pair": 1, "sentence": 1, "kind": "possible_conflict",
+                "reason": "Политика не утверждена.", "replacement": "Политика защиты информации утверждена.",
+            }]})) as answer:
+                code, bad_run = await self.api("POST", ANALYSES, {"document_ids": [bad_id], "use_model": True})
+            self.assertEqual((code, bad_run["model_review"], bad_run["model_reviewed_count"]), (201, "completed", 1))
+            self.assertEqual(answer.call_count, 1)
 
     async def test_conflicting_candidates_remain_context_and_expert_review_preserves_original(self):
         await self.activate("synthetic-a")

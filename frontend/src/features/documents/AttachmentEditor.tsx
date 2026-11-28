@@ -210,6 +210,38 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
     setApplied(previous => new Set(previous).add(correction.id))
   }
 
+  function applyAllCorrections() {
+    const root = editor.current
+    const selection = window.getSelection()
+    if (!root || !selection) return
+    const appliedIds: string[] = []
+    let skipped = 0
+    for (const correction of corrections) {
+      if (applied.has(correction.id)) continue
+      const matches = quoteRanges(documentText(root), correction.target)
+      const match = matches.length === 1 ? matches[0] : undefined
+      if (!match?.replaceable) {
+        skipped += 1
+        continue
+      }
+      root.focus()
+      selection.removeAllRanges()
+      selection.addRange(match.range)
+      if (!document.execCommand('insertText', false, correction.replacement)) {
+        skipped += 1
+        continue
+      }
+      appliedIds.push(correction.id)
+    }
+    if (appliedIds.length > 0) {
+      markChanged()
+      setApplied(previous => new Set([...previous, ...appliedIds]))
+      setError(skipped ? `Применено правок: ${appliedIds.length}. Не удалось автоматически применить: ${skipped} — внесите их вручную.` : '')
+    } else {
+      setError('Не удалось автоматически найти фрагменты для замены. Внесите правки вручную.')
+    }
+  }
+
   function close() { if (!dirty || window.confirm('Закрыть редактор без сохранения изменений?')) onClose() }
   function command(name: string, value?: string) {
     editor.current?.focus(); document.execCommand(name, false, value); markChanged()
@@ -325,8 +357,15 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
       if (inputType === 'historyUndo' || inputType === 'historyRedo') setApplied(new Set())
     }}
       onPaste={e => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); markChanged() }} />
-    {corrections.length > 0 && <section className="editor-corrections" aria-label="Исправленный текст">
-      <h3>Исправленный текст</h3>
+    {corrections.length > 0 && <section className="editor-corrections" aria-label="Предложенный текст по Приказу № 117">
+      <div className="editor-corrections-head">
+        <h3>Предложенный текст по Приказу № 117</h3>
+        <button className="action action-primary" type="button"
+          disabled={!ready || busy || replaceable.size === 0}
+          onClick={applyAllCorrections}>
+          Принять всё{replaceable.size > 0 ? ` (${replaceable.size})` : ''}
+        </button>
+      </div>
       {corrections.map(correction => <article key={correction.id}>
         <strong>{correction.clause}</strong>
         <blockquote>{correction.replacement}</blockquote>

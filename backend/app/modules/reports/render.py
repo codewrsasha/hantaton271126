@@ -44,8 +44,9 @@ def result_section(result: AnalysisResult, origin: str) -> str:
         )
     evidence = f"<ul>{''.join(fragments)}</ul>" if fragments else "<p>Подходящих фрагментов нет.</p>"
     edit = result.suggested_edit
+    guidance_html = f"<p><strong>Комментарий специалисту:</strong> {escape(edit.guidance)}</p>" if edit and edit.guidance else ""
     draft = (
-        f"<h3>Черновик правки от модели</h3><p>{escape(edit.reason)}</p>"
+        f"<h3>Черновик правки от модели</h3><p>{escape(edit.reason)}</p>{guidance_html}"
         f"<blockquote>{escape(edit.replacement)}</blockquote><p>Фрагмент № {edit.evidence_index + 1}.</p>"
         if edit else ""
     )

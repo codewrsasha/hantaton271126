@@ -1,0 +1,6 @@
+{
+  "lexical_entries": 84,
+  "vectors": 84,
+  "embedding_model": "bge-m3:latest",
+  "error": null
+}
