@@ -66,16 +66,26 @@ class ExpertReview(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
+class SuggestedEdit(BaseModel):
+    kind: Literal["possible_conflict", "needs_clarification"]
+    evidence_index: int = Field(ge=0)
+    reason: str = Field(min_length=1, max_length=400)
+    replacement: str = Field(min_length=1, max_length=600)
+
+
 class AnalysisResult(Requirement):
     status: ComplianceStatus
     evidence: list[Evidence]
     explanation: str = Field(min_length=1)
     confidence: float | None = Field(default=None, ge=0, le=1)
     review: ExpertReview | None = None
+    suggested_edit: SuggestedEdit | None = None
 
     @model_validator(mode="after")
     def validate_evidence(self) -> "AnalysisResult":
         self.check_status(self.status, [item.relation for item in self.evidence])
+        if self.suggested_edit and self.suggested_edit.evidence_index >= len(self.evidence):
+            raise ValueError("Suggested edit references unknown evidence")
         if self.review:
             assignments = self.review.evidence_relations
             if any(not 0 <= index < len(self.evidence) for index in assignments):

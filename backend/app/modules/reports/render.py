@@ -43,6 +43,12 @@ def result_section(result: AnalysisResult, origin: str) -> str:
             f" · {RELATIONS[relation]}<blockquote>{escape(item.excerpt)}</blockquote></li>"
         )
     evidence = f"<ul>{''.join(fragments)}</ul>" if fragments else "<p>Подходящих фрагментов нет.</p>"
+    edit = result.suggested_edit
+    draft = (
+        f"<h3>Черновик правки от модели</h3><p>{escape(edit.reason)}</p>"
+        f"<blockquote>{escape(edit.replacement)}</blockquote><p>Фрагмент № {edit.evidence_index + 1}.</p>"
+        if edit else ""
+    )
     return (
         f"<section><h2>{escape(result.requirement_id)}</h2>"
         f"<p>{catalog_link} · редакция {escape(source.revision)}</p>"
@@ -51,7 +57,7 @@ def result_section(result: AnalysisResult, origin: str) -> str:
         f"<dt>Исходный статус</dt><dd>{escape(result.status)}</dd>"
         f"<dt>Обоснование</dt><dd>{escape(result.explanation)}</dd>"
         f"<dt>Экспертный комментарий</dt><dd>{comment}</dd></dl>"
-        f"<h3>Доказательства</h3>{evidence}</section>"
+        f"<h3>Доказательства</h3>{evidence}{draft}</section>"
     )
 
 

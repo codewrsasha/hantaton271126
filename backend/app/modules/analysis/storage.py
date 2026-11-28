@@ -86,9 +86,9 @@ def fetch(path: Path, analysis_id: UUID, dialog_id: UUID = LEGACY_DIALOG) -> Ana
     return read_run(row) if row else None
 
 
-def list_runs(path: Path, dialog_id: UUID = LEGACY_DIALOG) -> list[AnalysisRun]:
+def list_runs(path: Path, dialog_id: UUID = LEGACY_DIALOG, limit: int | None = None) -> list[AnalysisRun]:
     with transaction(path) as db:
-        rows = db.execute(SELECT + " WHERE dialog_id = ? ORDER BY rowid DESC", (str(dialog_id),)).fetchall()
+        rows = db.execute(SELECT + " WHERE dialog_id = ? ORDER BY rowid DESC LIMIT ?", (str(dialog_id), limit or -1)).fetchall()
     return [read_run(row) for row in rows]
 
 

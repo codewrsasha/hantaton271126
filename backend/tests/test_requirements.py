@@ -3,13 +3,47 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
+from app import ollama
 from app.main import create_app
-from app.modules import requirements
-from app.modules.requirements import storage
+from app.modules import chat, requirements
+from app.modules.requirements import retrieval, storage
 from app.modules.requirements.models import parse_package
 
 BASE = "/api/v1/requirements"
+
+
+class RetrievalTests(unittest.TestCase):
+    def test_regulatory_references_use_exact_lookup_and_show_transition(self):
+        with patch.object(retrieval, "ranked", side_effect=AssertionError("Exact requests do not use embeddings")):
+            direct = chat.catalog_sources("Найди пункт 32")
+            self.assertEqual(direct[0].id, "FSTEC117-MAIN-032")
+            self.assertEqual(direct[1].id, "PUBLIC-137-ENTRY-INTO-FORCE")
+            amendment = chat.catalog_sources("Когда вступает в силу приказ № 137?")
+            self.assertIn("1 марта 2027", amendment[0].quote)
+            self.assertTrue(amendment[0].source_url.endswith("0001202608110006"))
+            self.assertEqual(chat.catalog_sources("FSTEC117-MAIN-999"), [])
+
+    def test_ranker_uses_local_embeddings_and_checks_catalog_digest(self):
+        catalog = requirements.catalog()
+        rows = catalog.entries[:2]
+        vector = [1] + [0] * (ollama.EMBEDDING_SIZE - 1)
+        other = [0, 1] + [0] * (ollama.EMBEDDING_SIZE - 2)
+        index = {
+            "version": retrieval.INDEX_VERSION, "model": ollama.EMBEDDING_MODEL,
+            "sha256": catalog.revision.sha256, "ids": [row.requirement_id for row in rows],
+            "vectors": [other, vector], "weights": [[1, 0, 0, 0]] * retrieval.WIDTH,
+            "output": [1] * retrieval.WIDTH + [0], "threshold": 1,
+        }
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "index.json"
+            path.write_text(json.dumps(index), encoding="utf-8")
+            with patch.object(retrieval, "INDEX", path), patch.object(ollama, "embed", return_value=[vector]) as embed:
+                self.assertEqual(retrieval.ranked("Учебный вопрос", rows, catalog.revision.sha256), [rows[1]])
+                self.assertIsNone(retrieval.ranked("Учебный вопрос", rows, "0" * 64))
+                self.assertEqual(embed.call_count, 1)
+            retrieval.load.cache_clear()
 
 
 def package(revision="test-a", text="Синтетическая строка для теста."):

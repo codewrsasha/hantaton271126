@@ -80,6 +80,12 @@ export interface AnalysisResult extends Requirement {
   explanation: string
   confidence?: number | null
   review?: ExpertReview | null
+  suggested_edit?: {
+    kind: 'possible_conflict' | 'needs_clarification'
+    evidence_index: number
+    reason: string
+    replacement: string
+  } | null
 }
 
 export interface AnalysisRun {
@@ -95,6 +101,9 @@ export interface AnalysisRun {
   created_at: string
   documents: (DocumentRecord & { fragment_count: number })[]
   error: string | null
+  model_review?: 'not_requested' | 'completed' | 'no_candidates' | 'unavailable'
+  model_reviewed_count?: number
+  model_review_error?: string | null
 }
 
 export interface Report {

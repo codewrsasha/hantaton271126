@@ -273,6 +273,45 @@ class AnalysisReportsTests(unittest.IsolatedAsyncioTestCase):
         fresh = await self.launch(identifier, revision="synthetic-b")
         self.assertEqual(fresh["results"][0]["source_reference"]["revision"], "synthetic-b")
 
+    async def test_model_findings_keep_the_catalog_reference_and_original_quote(self):
+        await self.activate("synthetic-a")
+        dialog = uuid4()
+        doc = await self.upload(pdf(PDF_TEXT), "synthetic.pdf", dialog=dialog)
+        draft = "Ввести [согласованную процедуру] & проверить настройку."
+        model = json.dumps({"findings": [{
+            "pair": 1, "kind": "possible_conflict", "reason": "Требуется проверка тестовой формулировки.",
+            "replacement": draft,
+        }]})
+        with patch("app.ollama.answer", return_value=model) as answer:
+            code, run = await self.api("POST", ANALYSES, {"document_ids": [doc], "use_model": True}, dialog=dialog)
+            self.assertEqual(code, 201)
+            self.assertIn("schema", answer.call_args.kwargs)
+        self.assertEqual((run["model_review"], run["model_reviewed_count"]), ("completed", 1))
+        result = run["results"][0]
+        self.assertEqual((result["requirement_id"], result["status"]), ("SYN-01", "требуется проверка"))
+        self.assertEqual(result["evidence"][0]["excerpt"], PDF_TEXT)
+        self.assertEqual(result["suggested_edit"]["evidence_index"], 0)
+        self.assertEqual(result["suggested_edit"]["replacement"], draft)
+        self.assertEqual(await self.api("GET", f"{ANALYSES}/{run['id']}", dialog=dialog), (200, run))
+        code, report = await self.api("POST", REPORTS, {"analysis_id": run["id"]}, dialog=dialog)
+        self.assertEqual(code, 201)
+        _, _, html = await self.request("GET", f"{REPORTS}/{report['id']}/download", dialog=dialog)
+        self.assertIn(draft.replace("&", "&amp;").encode(), html)
+
+    async def test_model_analysis_handles_missing_text_and_rejects_unknown_pair(self):
+        await self.activate("synthetic-a")
+        scan = await self.upload(pdf(None, scan=True), "scan.pdf")
+        document = await self.upload(pdf(PDF_TEXT), "synthetic.pdf")
+        forged = '{"findings":[{"pair":4,"kind":"possible_conflict","reason":"Недостоверно","replacement":"Замена"}]}'
+        with patch("app.ollama.answer", return_value=forged) as answer:
+            code, empty = await self.api("POST", ANALYSES, {"document_ids": [scan], "use_model": True})
+            self.assertEqual((code, empty["model_review"]), (201, "no_candidates"))
+            answer.assert_not_called()
+            code, run = await self.api("POST", ANALYSES, {"document_ids": [document], "use_model": True})
+        self.assertEqual((code, run["state"], run["model_review"]), (201, "completed", "unavailable"))
+        self.assertTrue(run["model_review_error"])
+        self.assertTrue(all(item["suggested_edit"] is None for item in run["results"]))
+
     async def test_conflicting_candidates_remain_context_and_expert_review_preserves_original(self):
         await self.activate("synthetic-a")
         pdf_id = await self.upload(pdf(PDF_TEXT), "sample.pdf")

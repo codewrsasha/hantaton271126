@@ -5,6 +5,7 @@ export interface Citation {
   revision: string
   clause: string
   quote: string
+  source_url?: string | null
 }
 export interface Exchange {
   question: string

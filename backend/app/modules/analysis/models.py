@@ -15,6 +15,7 @@ class StartAnalysis(BaseModel):
 
     document_ids: list[UUID] = Field(min_length=1, max_length=16)
     revision: RevisionKey | None = None
+    use_model: bool = False
 
     @field_validator("document_ids")
     @classmethod
@@ -46,3 +47,6 @@ class AnalysisRun(BaseModel):
     created_at: AwareDatetime
     documents: list[AnalysisDocument]
     error: str | None = None
+    model_review: Literal["not_requested", "completed", "no_candidates", "unavailable"] = "not_requested"
+    model_reviewed_count: int = Field(default=0, ge=0)
+    model_review_error: str | None = None

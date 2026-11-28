@@ -53,8 +53,8 @@ class CatalogBrowserTests(unittest.TestCase):
 
                 home = page(route="#chat")
                 self.assertIn("История чатов", home)
-                self.assertIn("Добавить файл", home)
-                self.assertIn('aria-label="Сообщение"', home)
+                self.assertIn("Прикрепить файл", home)
+                self.assertNotIn('aria-label="Сообщение"', home)
                 catalog = page(route="#requirements")
                 self.assertIn('id="source-title"', catalog)
                 self.assertIn("FSTEC117-MAIN-001", catalog)

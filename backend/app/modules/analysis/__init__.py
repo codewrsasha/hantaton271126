@@ -1,15 +1,16 @@
 from datetime import datetime, timezone
 from threading import Lock
+from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ...contracts import AnalysisResult
 from ...dialogs import DialogId, LEGACY_DIALOG
 from ...local_api import ErrorResponse, LocalActionRoute, local_action
 from ..documents import storage as documents
 from .. import requirements as catalog
-from . import matching, storage
+from . import matching, model_review, storage
 from .models import AnalysisDocument, AnalysisRun, ReviewUpdate, StartAnalysis
 from .storage import count as count_analyses
 from .storage import fetch as get_run
@@ -23,8 +24,10 @@ analysis_slot = Lock()
 
 
 @router.get("")
-def list_analyses(request: Request, dialog_id: DialogId = LEGACY_DIALOG) -> list[AnalysisRun]:
-    return storage.list_runs(request.app.state.database_path, dialog_id)
+def list_analyses(
+    request: Request, dialog_id: DialogId = LEGACY_DIALOG, limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+) -> list[AnalysisRun]:
+    return storage.list_runs(request.app.state.database_path, dialog_id, limit)
 
 
 @router.get("/{analysis_id}")
@@ -67,6 +70,8 @@ def start_analysis(request: Request, data: StartAnalysis, dialog_id: DialogId = 
         storage.insert(path, run, dialog_id)
         try:
             run.results = matching.evaluate(requirements, selected, sources)
+            if data.use_model:
+                model_review.review(run)
             run.state = "completed"
         except Exception:
             run.state = "failed"
