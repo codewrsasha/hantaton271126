@@ -3,6 +3,8 @@ import { RequirementsOverlay } from '../features/requirements/Page'
 import { AnswerAttachment, ChatAnalysis, documentCorrections, locationLabel } from '../features/analysis/ChatAnalysis'
 import { historyKey, legacyDialog, lookup, readHistory } from '../features/chat/history'
 import type { Exchange } from '../features/chat/history'
+import { DraftingChat } from '../features/drafting/DraftingChat'
+import type { DraftingThread, GeneratedDraft } from '../features/drafting/types'
 import { uploadDocument } from '../features/documents/upload'
 import { AttachmentEditor, type EditorSource } from '../features/documents/AttachmentEditor'
 import { getApi, saveApi, useApi } from '../shared/api'
@@ -36,6 +38,9 @@ export default function App() {
   const [uploadMessage, setUploadMessage] = useState('')
   const [staged, setStaged] = useState<File[]>([])
   const [editingFile, setEditingFile] = useState<EditorSource | null>(null)
+  const draftRequest = useRef<string | null>(null)
+  const [draftJob, setDraftJob] = useState<string | null>(null)
+  const [draftError, setDraftError] = useState<{ id: string; message: string }>()
   const [editorRun, setEditorRun] = useState<AnalysisRun>()
   const [job, setJob] = useState<{ id: string; stage: 'upload' | 'analysis' } | null>(null)
   const checking = useRef<string | null>(null)
@@ -56,6 +61,7 @@ export default function App() {
   const archived = useApi<DocumentRecord[]>('/documents', archiveRefresh, legacyDialog)
   const metadata = useApi<RequirementRevision>('/requirements/active')
   const thread = threads.find(t => t.id === selected)
+  const drafting = thread?.drafting
   const turns = thread?.turns ?? []
   const history = archived.state === 'ready' && archived.data.length && !threads.some(t => t.id === legacyDialog)
     ? [...threads, { id: legacyDialog, turns: [], firstFilename: archived.data[0].filename }]
@@ -69,6 +75,7 @@ export default function App() {
   const canSend = canChat && !pending && !job && !editingFile && deleting !== selected
   const canCheck = !pending && !job && !serverAnalyzing && deleting !== selected
   const waiting = pending?.id === selected ? pending.question : null
+  const emptyChat = !turns.length && !waiting && !analysis && !currentJob && !serverAnalyzing
 
   useEffect(() => {
     if (stream.current) stream.current.scrollTop = stream.current.scrollHeight
@@ -108,10 +115,44 @@ export default function App() {
     requestAnimationFrame(() => input.current?.focus())
   }
 
+  function startDrafting() {
+    const id = crypto.randomUUID()
+    openChat(id)
+    setThreads(previous => [{ id, turns: [], drafting: { answers: [] } }, ...previous])
+  }
+
+  function updateDrafting(id: string, update: (current: DraftingThread) => DraftingThread) {
+    setThreads(previous => previous.map(item => item.id === id && item.drafting
+      ? { ...item, drafting: update(item.drafting) }
+      : item))
+  }
+
+  async function generateDraft(data: DraftingThread) {
+    if (!data.kind || deleting === selected) return
+    const id = selected
+    if (draftRequest.current) {
+      if (draftRequest.current !== id) setDraftError({ id, message: 'Дождитесь готовности черновика в другом чате.' })
+      return
+    }
+    draftRequest.current = id
+    setDraftJob(id)
+    setDraftError(undefined)
+    try {
+      const result = await saveApi<GeneratedDraft>('/drafting/generate', 'POST', { kind: data.kind, answers: data.answers }, id)
+      updateDrafting(id, current => ({ ...current, document: result }))
+      if (activeDialog.current === id) setEditingFile(result)
+    } catch (problem) {
+      setDraftError({ id, message: problem instanceof Error ? problem.message : 'Не удалось сформировать черновик.' })
+    } finally {
+      draftRequest.current = null
+      setDraftJob(null)
+    }
+  }
+
   async function deleteChat(id: string, title: string) {
     if (deleting) return
-    if (pending?.id === id || checking.current === id || (id === selected && serverAnalyzing)) {
-      setHistoryError('Дождитесь завершения ответа или проверки перед удалением.')
+    if (pending?.id === id || checking.current === id || draftRequest.current === id || (id === selected && serverAnalyzing)) {
+      setHistoryError('Дождитесь завершения работы ассистента перед удалением.')
       return
     }
     if (!window.confirm(`Удалить «${title}»? Диалог, его файлы, проверки и отчёты будут удалены из приложения.`)) return
@@ -238,7 +279,8 @@ export default function App() {
       <h2 className="panel-label">История чатов</h2>
       {historyError && <p className="rail-empty" role="alert">{historyError}</p>}
       <div className="history-scroll">{history.length ? history.map(t => {
-        const title = t.id === legacyDialog ? 'Ранее загруженные файлы' : t.turns[0]?.question ?? t.firstFilename ?? 'Диалог'
+        const title = t.id === legacyDialog ? 'Ранее загруженные файлы' : t.drafting
+          ? t.drafting.label ?? 'Формирование документа' : t.turns[0]?.question ?? t.firstFilename ?? 'Диалог'
         return <div className="history-row" key={t.id}>
           <button aria-current={t.id === selected ? 'true' : undefined} disabled={deleting === t.id}
             className="thread-link" title={title} onClick={() => openChat(t.id)}>{title}</button>
@@ -252,23 +294,41 @@ export default function App() {
         <small>{metadata.state === 'ready' ? 'Пунктов: ' + metadata.data.requirement_count : 'Каталог требований'} · Для чтения</small></span></button>
     </aside>
 
-    <main className="conversation" aria-label="Чат по приказу">
-      <div className="conversation-bar"><span>ИИ Ассистент</span></div>
+    <main className="conversation" aria-label={drafting ? 'Чат для формирования документа' : 'Чат по приказу'}>
+      <div className="conversation-bar"><span>{drafting ? 'Формирование документа' : 'ИИ Ассистент'}</span></div>
+      {drafting ? <DraftingChat key={selected} draft={drafting} busy={draftJob === selected}
+        error={draftError?.id === selected ? draftError.message : ''} editorOpen={!!editingFile}
+        onChange={next => {
+          setDraftError(previous => previous?.id === selected ? undefined : previous)
+          updateDrafting(selected, () => next)
+        }}
+        onGenerate={data => void generateDraft(data)}
+        onOpen={() => { if (drafting.document) setEditingFile(drafting.document) }} />
+      : <>
       <input ref={fileInput} hidden type="file" accept=".pdf,.docx" onChange={e => {
         const files = Array.from(e.target.files ?? [])
         setUploadMessage('')
         setStaged(files.slice(0, 1))
         e.target.value = ''
       }} />
-      <div ref={stream} className={'message-stream' + (!turns.length && !waiting && !analysis && !currentJob ? ' is-empty' : '')} aria-live="polite">
-        {!turns.length && !waiting && !analysis && !currentJob && <div className="welcome">
-          <h1>Проверка документа</h1>
-          <p>Прикрепите PDF или DOCX и отправьте на предварительную проверку по приказу ФСТЭК № 117.</p>
-          <div className="suggestions">
-            <button type="button" disabled={!canCheck} onClick={() => fileInput.current?.click()}>Прикрепить файл</button>
-            {hasFiles && !staged.length && <button type="button" disabled={!canCheck}
-              onClick={() => documents.state === 'ready' && void submitForAnalysis([], documents.data.slice(0, 16).map(doc => doc.id))}>Проверить загруженные файлы</button>}
-          </div>
+      <div ref={stream} className={'message-stream' + (emptyChat ? ' is-empty' : '')} aria-live="polite">
+        {emptyChat && <div className={'welcome' + (!hasFiles && !staged.length ? ' welcome-modes' : '')}>
+          <section aria-labelledby="check-title">
+            <h1 id="check-title">Проверка документа</h1>
+            <p>Прикрепите PDF или DOCX для предварительной проверки по приказу ФСТЭК № 117.</p>
+            <div className="suggestions">
+              <button type="button" disabled={!canCheck} onClick={() => fileInput.current?.click()}>Прикрепить файл</button>
+              {hasFiles && !staged.length && <button type="button" disabled={!canCheck}
+                onClick={() => documents.state === 'ready' && void submitForAnalysis([], documents.data.slice(0, 16).map(doc => doc.id))}>Проверить загруженные файлы</button>}
+            </div>
+          </section>
+          {!hasFiles && !staged.length && <section aria-labelledby="draft-title">
+            <h2 id="draft-title">Формирование документа</h2>
+            <p>Выберите вид документа и ответьте на вопросы. Готовый черновик можно отредактировать и сохранить.</p>
+            <div className="suggestions">
+              <button type="button" onClick={startDrafting}>Начать формирование</button>
+            </div>
+          </section>}
         </div>}
         {(currentJob || serverAnalyzing) && <div className="transcript"><p className="analysis-progress" role="status">
           {currentJob?.stage === 'upload' ? 'Загрузка и извлечение текста…' : 'Модель разбирает найденные фрагменты. Это может занять несколько минут.'}
@@ -318,12 +378,18 @@ export default function App() {
           <button type="submit" aria-label={staged.length ? 'Проверить документ' : 'Отправить сообщение'}
             title={staged.length ? 'Проверить документ' : 'Отправить сообщение'} disabled={(!draft.trim() && !staged.length) || !canSend}>↑</button></div>
       </form>}{(uploadMessage || storageError || documents.state === 'error' || analyses.state === 'error' || model.state === 'ready' && model.data.state === 'unavailable') && <p className="compose-note" role="status">{uploadMessage || (storageError ? 'Историю не удалось сохранить в браузере.' : documents.state === 'error' ? 'Не удалось загрузить список файлов диалога.' : analyses.state === 'error' ? 'Не удалось загрузить результаты проверки.' : 'Локальная модель недоступна.')}</p>}</div>
+      </>}
+      {drafting && storageError && <p className="compose-note" role="status">Историю не удалось сохранить в браузере.</p>}
     </main>
 
     {editingFile && <AttachmentEditor source={editingFile}
       corrections={'documentId' in editingFile ? documentCorrections(editorRun, editingFile.documentId) : []}
-      onClose={() => setEditingFile(null)} onSave={file => {
+      onClose={() => setEditingFile(null)} onSave={(file, blocks) => {
         if (activeDialog.current !== selected) return
+        if ('blocks' in editingFile) {
+          updateDrafting(selected, current => ({ ...current, document: { ...current.document, filename: file.name, blocks } }))
+          return
+        }
         setStaged([file])
         setUploadMessage('Исправленный файл прикреплён. Его можно отправить на повторную проверку.')
       }} />}

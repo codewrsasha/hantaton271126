@@ -50,6 +50,23 @@
 .order-monogram { display: grid; place-items: center; width: 48px; height: 48px; background: #edf0ff; border: 1px solid #d8def6; color: var(--blue); border-radius: 14px; font: 32px Georgia, serif; }
 .welcome h1 { font-size: clamp(36px,4.2vw,66px); line-height: 1.05; font-weight: 620; letter-spacing: -.065em; margin: 20px 0 16px; }
 .welcome p { max-width: 43ch; font-size: 15px; line-height: 1.65; color: var(--sub); }
+.welcome-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 920px); }
+.welcome-modes section { display: grid; grid-template-rows: auto 1fr auto; padding: 24px clamp(16px, 3vw, 36px); }
+.welcome-modes section + section { border-left: 1px solid var(--border); }
+.welcome.welcome-modes :is(h1, h2) { font-size: clamp(25px, 3vw, 42px); line-height: 1.12; font-weight: 650; letter-spacing: -.045em; margin: 0 0 14px; }
+.welcome-modes .suggestions { align-self: end; }
+.drafting-transcript { display: grid; gap: 12px; padding-block: 12px; font-size: 14px; }
+.drafting-transcript .exchange { gap: 8px; margin: 6px 0; }
+.drafting-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 8px; }
+.drafting-types button { text-align: left; padding: 10px 12px; }
+.drafting-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.drafting-composer textarea { display: block; margin-bottom: 8px; }
+.drafting-composer:focus-within { box-shadow: 0 0 0 1px var(--blue); }
+.drafting-result { padding-block: 12px; border-top: 1px solid var(--border); }
+@media (max-width: 680px) {
+  .welcome-modes { grid-template-columns: minmax(0, 1fr); }
+  .welcome-modes section + section { border-left: 0; border-top: 1px solid var(--border); }
+}
 .suggestions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 21px; }
 .suggestions button, .quiet-button { border: 1px solid var(--border); background: white; border-radius: 9px; padding: 7px 10px; font-size: 12px; font-weight: 600; }
 .suggestions button:hover, .quiet-button:hover, .source-row:hover { background: var(--soft); }

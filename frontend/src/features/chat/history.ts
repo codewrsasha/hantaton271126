@@ -1,4 +1,5 @@
 import type { Evidence, Requirement } from '../../shared/contracts'
+import { isDraftingThread, type DraftingThread } from '../drafting/types'
 
 export interface Citation {
   id: string
@@ -17,7 +18,7 @@ export interface Exchange {
   generated?: boolean
   modelError?: string
 }
-export interface Thread { id: string; turns: Exchange[]; firstFilename?: string }
+export interface Thread { id: string; turns: Exchange[]; firstFilename?: string; drafting?: DraftingThread }
 
 export const historyKey = 'fstec.dialogs.v1'
 export const legacyDialog = '00000000-0000-0000-0000-000000000000'
@@ -28,7 +29,8 @@ export function readHistory(): Thread[] {
     const items = JSON.parse(localStorage.getItem(historyKey) ?? '[]')
     if (!Array.isArray(items)) return []
     return items.filter((t: Thread) => t && typeof t.id === 'string' && uuid.test(t.id) && Array.isArray(t.turns) &&
-      (t.turns.length > 0 || typeof t.firstFilename === 'string') &&
+      (t.turns.length > 0 || typeof t.firstFilename === 'string' || t.drafting !== undefined) &&
+      (t.drafting === undefined || isDraftingThread(t.drafting)) &&
       (t.firstFilename === undefined || typeof t.firstFilename === 'string') &&
       t.turns.every(m => m && typeof m.question === 'string' && typeof m.answer === 'string' &&
         (m.modelError === undefined || typeof m.modelError === 'string') &&

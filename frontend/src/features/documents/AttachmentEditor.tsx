@@ -7,7 +7,16 @@ type Block = DraftBlock
 const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 export type DocumentCorrection = { id: string; clause: string; target: string; replacement: string; confirmExcerpt: boolean }
 
-export type EditorSource = { file: File } | { filename: string; documentId: string; dialogId: string }
+export type EditorSource = { file: File }
+  | { filename: string; documentId: string; dialogId: string }
+  | { filename: string; blocks: Block[] }
+
+interface EditorPreview {
+  format: 'pdf' | 'docx'
+  blocks: Block[] | null
+  paragraphs: string[]
+  warning: string | null
+}
 
 const blockSelector = 'p, div, h1, h2, h3, h4, h5, h6, li'
 
@@ -73,13 +82,13 @@ function blocksFrom(root: HTMLElement): Block[] {
 }
 
 export function AttachmentEditor({ source, corrections, onSave, onClose }: {
-  source: EditorSource; corrections: DocumentCorrection[]; onSave: (file: File) => void; onClose: () => void
+  source: EditorSource; corrections: DocumentCorrection[]; onSave: (file: File, blocks: Block[]) => void; onClose: () => void
 }) {
   const editor = useRef<HTMLDivElement>(null)
   const scrolledToFinding = useRef(false)
   const filename = 'file' in source ? source.file.name : source.filename
   const [format, setFormat] = useState<'pdf' | 'docx'>(/\.pdf$/i.test(filename) ? 'pdf' : 'docx')
-  const exportName = filename.replace(/\.[^.]+$/, '').slice(0, 230) + ('file' in source ? '' : ' — исправлено') + '.' + format
+  const exportName = filename.replace(/\.[^.]+$/, '').slice(0, 230) + ('documentId' in source ? ' — исправлено' : '') + '.' + format
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -96,7 +105,8 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
   const [emailOpen, setEmailOpen] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    async function load() {
+    async function load(): Promise<EditorPreview> {
+      if ('blocks' in source) return { format: 'docx', blocks: source.blocks, paragraphs: [], warning: null }
       const options = { method: 'POST', signal: controller.signal, headers: { 'X-Inspector-Action': '1' } }
       let file: File
       if ('file' in source) file = source.file
@@ -108,15 +118,18 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
       }
       const form = new FormData()
       form.append('file', file)
-      return fetch('/api/v1/documents/editor/preview', { ...options, body: form })
+      const response = await fetch('/api/v1/documents/editor/preview', { ...options, body: form })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Не удалось прочитать файл.')
+      return data
     }
     load()
-      .then(async response => {
-        const data = await response.json()
-        if (!response.ok) throw new Error(data.detail || 'Не удалось прочитать файл.')
+      .then(data => {
         if (controller.signal.aborted || !editor.current) return
         editor.current.replaceChildren()
-        const blocks: Block[] = data.blocks?.length ? data.blocks : (data.paragraphs.length ? data.paragraphs : ['']).map((text: string) => ({ runs: [{ text }], heading: false, align: 'left' }))
+        const blocks: Block[] = data.blocks?.length ? data.blocks : (data.paragraphs.length ? data.paragraphs : ['']).map(text => ({
+          runs: [{ text, bold: false, italic: false, underline: false }], heading: false, align: 'left',
+        }))
         for (const block of blocks) {
           const p = document.createElement(block.heading ? 'h2' : 'p')
           p.style.textAlign = ['left', 'center', 'right'].includes(block.align) ? block.align : 'left'
@@ -230,7 +243,7 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
       }
       setSaved({ file, blocks })
       setDirty(false)
-      onSave(file)
+      onSave(file, blocks)
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Не удалось сохранить документ.') }
     finally { setBusy(false) }
   }
@@ -293,9 +306,10 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
       }
     }
   }
-  return <aside className="attachment-editor" aria-label="Редактор вложения">
+  return <aside className="attachment-editor" aria-label={'blocks' in source ? 'Редактор черновика' : 'Редактор вложения'}>
     <header><h2 title={filename}>{filename}</h2><button type="button" disabled={busy} onClick={close} aria-label="Закрыть редактор">×</button></header>
-    <p className="editor-note">Редактор сохраняет текст и базовое форматирование. Исходная вёрстка, изображения и таблицы могут не сохраниться.</p>
+    <p className="editor-note">{'blocks' in source ? 'Черновик для экспертной проверки.'
+      : 'Редактор сохраняет текст и базовое форматирование. Исходная вёрстка, изображения и таблицы могут не сохраниться.'}</p>
     <div className="editor-toolbar" role="toolbar" aria-label="Форматирование текста">
       {([['Жирный', 'bold', 'Ж'], ['Курсив', 'italic', 'К'], ['Подчёркивание', 'underline', 'Ч'], ['Маркированный список', 'insertUnorderedList', '• Список'], ['Нумерованный список', 'insertOrderedList', '1. Список'], ['По левому краю', 'justifyLeft', 'Слева'], ['По центру', 'justifyCenter', 'Центр'], ['По правому краю', 'justifyRight', 'Справа'], ['Отменить', 'undo', '↶'], ['Повторить', 'redo', '↷']] as const).map(([label, cmd, text]) =>
         <button key={cmd} type="button" title={label} aria-label={label} disabled={loading || busy} onMouseDown={e => e.preventDefault()} onClick={() => command(cmd)}>{text}</button>)}
@@ -349,7 +363,7 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
         <p className="editor-note">Если открываете черновик письма, приложите скачанный файл вручную.</p>
       </div>}
       {shareUrl && <div className="editor-export-options">
-        <input aria-label="Ссылка на исправленный файл" readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} />
+        <input aria-label="Ссылка на файл" readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} />
         <button className="quiet-button" type="button" onClick={async () => {
           try { await navigator.clipboard.writeText(shareUrl); setExportNote('Ссылка скопирована.') }
           catch { setExportNote('Выделите ссылку и скопируйте её вручную.') }
