@@ -31,7 +31,7 @@ class LocalActionRoute(APIRoute):
         return handle
 
 
-def local_action(request: Request) -> None:
+def local_request(request: Request) -> None:
     try:
         local = request.client is not None and ip_address(request.client.host).is_loopback
         hostname = request.url.hostname
@@ -41,6 +41,11 @@ def local_action(request: Request) -> None:
     if (
         not local or hostname not in {"localhost", "127.0.0.1", "::1"}
         or (port is not None and port == 0)
-        or request.headers.get("x-inspector-action") != "1"
     ):
+        raise HTTPException(403, "Операция доступна только через локальный интерфейс.")
+
+
+def local_action(request: Request) -> None:
+    local_request(request)
+    if request.headers.get("x-inspector-action") != "1":
         raise HTTPException(403, "Операция доступна только через локальный интерфейс.")

@@ -193,6 +193,26 @@ class DocumentsApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item.location.page for item in self.fragments(partial)], [1, 3])
         self.assertIn("страницы: 2", partial["issue"]["message"])
 
+    async def test_pdf_repairs_wrapping_and_spacing_without_joining_pages(self):
+        raw = (
+            "Внеш ний/\nвнутренний П ривилегированный Полномочия\n"
+            "3 Пользователь Внутренний Нет\nДоступ на запись и чтение\n"
+            "защищаемой информации .\n\n"
+            "Проверяется докумен-\nтация, программно-\nаппаратные средства и не системные процессы."
+        )
+        with patch.object(PageObject, "extract_text", side_effect=[raw, "Отдельная страница."]):
+            status, record = await self.upload(pdf("First", "Second"))
+        self.assertEqual((status, record["state"]), (201, "extracted"))
+        self.assertEqual(
+            [(item.location.page, item.text) for item in self.fragments(record)],
+            [
+                (1, "Внешний/внутренний Привилегированный Полномочия"),
+                (1, "3 Пользователь Внутренний Нет Доступ на запись и чтение защищаемой информации."),
+                (1, "Проверяется документация, программно-аппаратные средства и не системные процессы."),
+                (2, "Отдельная страница."),
+            ],
+        )
+
     async def test_extraction_exception_and_parser_warning_are_reported(self):
         with patch.object(PageObject, "extract_text", side_effect=["First", ValueError("synthetic internal error")]):
             status, record = await self.upload(pdf("First", "Second"))

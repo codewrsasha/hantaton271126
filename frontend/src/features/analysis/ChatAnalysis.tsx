@@ -1,4 +1,5 @@
 import type { AnalysisRun, Location } from '../../shared/contracts'
+import type { DocumentCorrection } from '../documents/AttachmentEditor'
 
 export function locationLabel(location: Location) {
   if (location.kind === 'pdf_page') return 'Страница ' + location.page
@@ -6,10 +7,38 @@ export function locationLabel(location: Location) {
   return 'Точное место неизвестно'
 }
 
-export function ChatAnalysis({ run, onRetry, busy }: {
+export function documentCorrections(run: AnalysisRun | undefined, id: string): DocumentCorrection[] {
+  return run?.results.flatMap(result => {
+    const edit = result.suggested_edit
+    if (!edit) return []
+    const evidence = result.evidence[edit.evidence_index]
+    if (evidence?.document_id !== id) return []
+    return [{
+      id: result.requirement_id, clause: result.source_reference.clause,
+      target: edit.target ?? evidence.excerpt,
+      replacement: edit.replacement,
+      confirmExcerpt: !edit.target,
+    }]
+  }) ?? []
+}
+
+export function AnswerAttachment({ filename, format, onOpen, disabled }: {
+  filename: string; format: string; onOpen: () => void; disabled: boolean
+}) {
+  return <div className="attachment-card">
+    <button className="attachment-open" type="button" disabled={disabled} onClick={onOpen}>
+      <span className="attachment-icon" aria-hidden="true">{format.toUpperCase()}</span>
+      <span className="attachment-name" title={filename}>{filename}<small>Открыть документ</small></span>
+    </button>
+  </div>
+}
+
+export function ChatAnalysis({ run, onRetry, onOpen, busy, editingDocumentId }: {
   run: AnalysisRun
   onRetry: (ids: string[]) => void
+  onOpen: (document: { id: string; filename: string }) => void
   busy: boolean
+  editingDocumentId?: string
 }) {
   const suggestions = run.results.filter(result => result.suggested_edit)
   const conflicts = suggestions.filter(result => result.suggested_edit?.kind === 'possible_conflict').length
@@ -18,8 +47,12 @@ export function ChatAnalysis({ run, onRetry, busy }: {
   return <section className="chat-analysis" aria-label="Результаты проверки">
     <header>
       <h2>Предварительная проверка</h2>
-      <p>{run.documents.map(document => document.filename).join(', ')} · приказ № 117 · редакция {run.revision}</p>
+      <p>Приказ № 117 · редакция {run.revision}</p>
     </header>
+    <div className="analysis-attachments">
+      {run.documents.map(document => <AnswerAttachment key={document.id} filename={document.filename}
+        format={document.format} disabled={busy && editingDocumentId !== document.id} onOpen={() => onOpen(document)} />)}
+    </div>
     {run.error && <p role="alert">{run.error}</p>}
     {run.model_review_error && <p role="alert">{run.model_review_error}</p>}
     {run.state === 'completed' && <>
@@ -42,10 +75,12 @@ export function ChatAnalysis({ run, onRetry, busy }: {
           <a href={href}>{source.clause}</a>
         </header>
         <p>{edit.reason}</p>
-        <blockquote>{item.excerpt}</blockquote>
+        <h4>Проблемный фрагмент</h4>
+        <blockquote>{edit.target ?? item.excerpt}</blockquote>
         <small>{item.filename} · {locationLabel(item.location)}</small>
-        <h4>Предлагаемая формулировка</h4>
-        <p className="chat-answer">{edit.replacement}</p>
+        <h4>Варианты исправления</h4>
+        {[edit.replacement, ...(edit.alternative && edit.alternative !== edit.replacement ? [edit.alternative] : [])].map(replacement =>
+          <p key={replacement} className="chat-answer">{replacement}</p>)}
       </article>
     })}
     {retry && <button className="quiet-button" type="button" disabled={busy} onClick={() => onRetry(run.document_ids)}>Повторить проверку моделью</button>}

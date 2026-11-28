@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { RequirementsOverlay } from '../features/requirements/Page'
-import { ChatAnalysis, locationLabel } from '../features/analysis/ChatAnalysis'
+import { AnswerAttachment, ChatAnalysis, documentCorrections, locationLabel } from '../features/analysis/ChatAnalysis'
 import { historyKey, legacyDialog, lookup, readHistory } from '../features/chat/history'
 import type { Exchange } from '../features/chat/history'
 import { uploadDocument } from '../features/documents/upload'
+import { AttachmentEditor, type EditorSource } from '../features/documents/AttachmentEditor'
 import { getApi, saveApi, useApi } from '../shared/api'
-import type { AnalysisRun, ChatStatus, DocumentRecord, Health, Requirement, RequirementRevision } from '../shared/contracts'
+import type { AnalysisRun, ChatStatus, DocumentRecord, Requirement, RequirementRevision } from '../shared/contracts'
 
 function subscribe(update: () => void) {
   window.addEventListener('hashchange', update)
@@ -32,10 +33,10 @@ export default function App() {
   const [statusRefresh, setStatusRefresh] = useState(0)
   const [refresh, setRefresh] = useState(0)
   const [archiveRefresh, setArchiveRefresh] = useState(0)
-  const [opened, setOpened] = useState<DocumentRecord | null>(null)
-  const [questionDocument, setQuestionDocument] = useState<DocumentRecord | null>(null)
   const [uploadMessage, setUploadMessage] = useState('')
   const [staged, setStaged] = useState<File[]>([])
+  const [editingFile, setEditingFile] = useState<EditorSource | null>(null)
+  const [editorRun, setEditorRun] = useState<AnalysisRun>()
   const [job, setJob] = useState<{ id: string; stage: 'upload' | 'analysis' } | null>(null)
   const checking = useRef<string | null>(null)
   const [analysisRefresh, setAnalysisRefresh] = useState(0)
@@ -48,13 +49,11 @@ export default function App() {
   const stream = useRef<HTMLDivElement>(null)
   const catalogTrigger = useRef<HTMLButtonElement>(null)
   const [catalogOpen, setCatalogOpen] = useState(false)
-  const health = useApi<Health>('/health')
   const model = useApi<ChatStatus>('/chat/status', statusRefresh)
   const entries = useApi<Requirement[]>('/requirements')
   const documents = useApi<DocumentRecord[]>('/documents', refresh, selected)
   const analyses = useApi<AnalysisRun[]>('/analyses?limit=1', analysisRefresh, selected)
   const archived = useApi<DocumentRecord[]>('/documents', archiveRefresh, legacyDialog)
-  const fragments = useApi<{text: string}[]>(opened && '/documents/' + opened.id + '/fragments', 0, selected)
   const metadata = useApi<RequirementRevision>('/requirements/active')
   const thread = threads.find(t => t.id === selected)
   const turns = thread?.turns ?? []
@@ -66,8 +65,8 @@ export default function App() {
   const analysis = analyses.state === 'ready' ? analyses.data[0] : undefined
   const currentJob = job?.id === selected ? job : null
   const serverAnalyzing = analysis?.state === 'queued' || analysis?.state === 'running'
-  const canChat = (hasFiles || turns.length > 0) && !currentJob && !serverAnalyzing
-  const canSend = canChat && !pending && !job && deleting !== selected
+  const canChat = (hasFiles || turns.length > 0 || staged.length > 0) && !currentJob && !serverAnalyzing
+  const canSend = canChat && !pending && !job && !editingFile && deleting !== selected
   const canCheck = !pending && !job && !serverAnalyzing && deleting !== selected
   const waiting = pending?.id === selected ? pending.question : null
 
@@ -101,10 +100,9 @@ export default function App() {
     activeDialog.current = id
     setSelected(id)
     setDraft('')
-    setOpened(null)
-    setQuestionDocument(null)
     setUploadMessage('')
     setStaged([])
+    setEditingFile(null)
     setHistoryOpen(false)
     window.location.hash = 'chat'
     requestAnimationFrame(() => input.current?.focus())
@@ -135,9 +133,14 @@ export default function App() {
     }
   }
 
-  async function send(raw: string) {
+  async function send(raw: string, attachment?: Exchange['attachment']) {
     const question = raw.trim()
-    if (!question || !canSend || generating.current || checking.current) return
+    if (!canSend || generating.current || checking.current) return
+    if (!attachment && staged.length) {
+      await submitForAnalysis(staged, [], question)
+      return
+    }
+    if (!question) return
     const id = selected
     const history = turns.slice(-3).map(turn => ({ question: turn.question.slice(0, 250), answer: turn.answer.slice(0, 400) }))
     generating.current = true
@@ -146,15 +149,16 @@ export default function App() {
     input.current?.focus()
     let turn: Exchange
     try {
-      turn = await saveApi<Exchange>('/chat/messages', 'POST', { question, history, document_id: questionDocument?.id }, id)
+      turn = await saveApi<Exchange>('/chat/messages', 'POST', { question, history, document_id: attachment?.id }, id)
     } catch (error) {
-      turn = !questionDocument && entries.state === 'ready' ? lookup(question, entries.data) : { question, answer: '', citations: [] }
+      turn = !staged.length && entries.state === 'ready' ? lookup(question, entries.data) : { question, answer: '', citations: [] }
       turn.modelError = error instanceof Error ? error.message : 'Не удалось получить ответ модели.'
     } finally {
       generating.current = false
       setPending(null)
       setStatusRefresh(value => value + 1)
     }
+    if (attachment) turn.attachment = attachment
     setThreads(previous => {
       const current = previous.find(t => t.id === id)
       return [{ ...current, id, turns: [...(current?.turns ?? []), turn] }, ...previous.filter(t => t.id !== id)]
@@ -166,20 +170,22 @@ export default function App() {
     requestAnimationFrame(() => catalogTrigger.current?.focus())
   }
 
-  async function submitForAnalysis(files: File[], existingIds: string[] = []) {
+  async function submitForAnalysis(files: File[], existingIds: string[] = [], question = '') {
     const dialogId = selected
     if (!canCheck || checking.current || generating.current || (!files.length && !existingIds.length)) return
     checking.current = dialogId
-    setStaged([])
     setJob({ id: dialogId, stage: files.length ? 'upload' : 'analysis' })
     const errors: string[] = []
     const ids = [...existingIds]
+    let attachment: Exchange['attachment']
+    let run: AnalysisRun | undefined
     setUploadMessage('')
     try {
       for (const file of files) {
         try {
           const uploaded = await uploadDocument(file, dialogId)
           ids.push(uploaded.id)
+          attachment ??= { id: uploaded.id, filename: uploaded.filename, format: uploaded.format }
           setThreads(previous => previous.some(t => t.id === dialogId)
             ? previous
             : [{ id: dialogId, turns: [], firstFilename: uploaded.filename }, ...previous])
@@ -187,10 +193,13 @@ export default function App() {
           errors.push(file.name + ': ' + (error instanceof Error ? error.message : 'Ошибка загрузки.'))
         }
       }
-      if (activeDialog.current === dialogId && files.length) setRefresh(value => value + 1)
+      if (activeDialog.current === dialogId && files.length && ids.length) {
+        setStaged([])
+        setRefresh(value => value + 1)
+      }
       if (ids.length) {
         setJob({ id: dialogId, stage: 'analysis' })
-        await saveApi<AnalysisRun>('/analyses', 'POST', { document_ids: ids, use_model: true }, dialogId)
+        run = await saveApi<AnalysisRun>('/analyses', 'POST', { document_ids: ids, use_model: true }, dialogId)
       }
     } catch (error) {
       errors.push(error instanceof Error ? error.message : 'Не удалось запустить проверку.')
@@ -202,14 +211,26 @@ export default function App() {
         setUploadMessage(errors.join(' '))
       }
     }
+    if (question && attachment && activeDialog.current === dialogId) await send(question, attachment)
+    if (activeDialog.current === dialogId) {
+      const document = run?.documents.find(item => documentCorrections(run, item.id).length) ?? run?.documents[0] ?? attachment
+      if (document) {
+        setEditorRun(run)
+        setEditingFile(current => current ?? { filename: document.filename, documentId: document.id, dialogId })
+      }
+    }
   }
 
-  return <div className={'studio' + (opened ? ' has-document workspace-active' : '')}>
+  function openDocument(item: { id: string; filename: string }) {
+    if (editingFile || staged.length) return
+    setEditorRun(analysis)
+    setEditingFile({ filename: item.filename, documentId: item.id, dialogId: selected })
+  }
+
+  return <div className={'studio' + (editingFile ? ' editor-open' : '')}>
     <header className="studio-bar">
       <a className="wordmark" href="#chat" aria-label="Инспектор ФСТЭК, к чату"><span className="brand-tile" aria-hidden="true">И</span>Инспектор<span className="brand-spec">ФСТЭК</span></a>
-      <div className="mobile-controls"><button className="quiet-button" onClick={() => setHistoryOpen(!historyOpen)} aria-expanded={historyOpen}>История</button>
-        {opened && <button className="quiet-button" onClick={() => setOpened(null)}>В чат</button>}</div>
-      <div className="online" role="status" data-ready={health.state === 'ready'}><i />{health.state === 'ready' ? 'Локальный сервер' : health.state === 'loading' ? 'Подключение…' : 'Сервер недоступен'}</div>
+      <div className="mobile-controls"><button className="quiet-button" onClick={() => setHistoryOpen(!historyOpen)} aria-expanded={historyOpen}>История</button></div>
     </header>
 
     <aside className={'history-rail' + (historyOpen ? ' expanded' : '')} aria-label="История чатов">
@@ -232,13 +253,11 @@ export default function App() {
     </aside>
 
     <main className="conversation" aria-label="Чат по приказу">
-      <div className="conversation-bar"><span>Ассистент</span><span className="mode-chip">
-        {model.state === 'ready' && model.data.state === 'ready' ? 'Локальная модель · Qwen3 4B' : 'Поиск по приказу'}
-      </span></div>
-      <input ref={fileInput} hidden type="file" multiple accept=".pdf,.docx" onChange={e => {
+      <div className="conversation-bar"><span>ИИ Ассистент</span></div>
+      <input ref={fileInput} hidden type="file" accept=".pdf,.docx" onChange={e => {
         const files = Array.from(e.target.files ?? [])
-        setUploadMessage(files.length > 16 ? 'За одну проверку можно отправить до 16 файлов.' : '')
-        setStaged(files.slice(0, 16))
+        setUploadMessage('')
+        setStaged(files.slice(0, 1))
         e.target.value = ''
       }} />
       <div ref={stream} className={'message-stream' + (!turns.length && !waiting && !analysis && !currentJob ? ' is-empty' : '')} aria-live="polite">
@@ -254,64 +273,60 @@ export default function App() {
         {(currentJob || serverAnalyzing) && <div className="transcript"><p className="analysis-progress" role="status">
           {currentJob?.stage === 'upload' ? 'Загрузка и извлечение текста…' : 'Модель разбирает найденные фрагменты. Это может занять несколько минут.'}
         </p></div>}
-        {analysis && !currentJob && !serverAnalyzing && <ChatAnalysis run={analysis} busy={!canCheck} onRetry={ids => void submitForAnalysis([], ids)} />}
+        {analysis && !currentJob && !serverAnalyzing && <ChatAnalysis run={analysis} busy={!canCheck || !!editingFile || !!staged.length}
+          editingDocumentId={editingFile && 'documentId' in editingFile ? editingFile.documentId : undefined}
+          onRetry={ids => void submitForAnalysis([], ids)}
+          onOpen={openDocument} />}
         {(turns.length > 0 || waiting) && <div className="transcript">{turns.map((turn, index) => <div key={index} className="exchange">
           <p className="user-message">{turn.question}</p>
           <div className="response"><strong>{turn.generated === false ? 'Инспектор' : turn.document_evidence ? 'Инспектор · Qwen3 4B' : 'Поиск по приказу'}</strong>
+            {turn.attachment && <AnswerAttachment filename={turn.attachment.filename} format={turn.attachment.format}
+              disabled={!!editingFile || !!staged.length || !!currentJob || serverAnalyzing}
+              onOpen={() => { if (turn.attachment) openDocument(turn.attachment) }} />}
             {turn.modelError && <p>{turn.modelError}</p>}
             {turn.answer && <p className="chat-answer">{turn.answer}</p>}
             {turn.document_note && <p className="muted">{turn.document_note}</p>}
             {turn.citations.map((c, i) => <div className="citation" key={c.id}><a href={citationHref(c)} rel="noreferrer">{turn.document_evidence ? `[Н${i + 1}] ` : ''}{c.clause}</a>
               <blockquote>{c.quote}</blockquote><small>{c.id} · Ред. {c.revision}</small></div>)}
             {turn.document_evidence?.map((item, i) => {
-              const doc = documents.state === 'ready' ? documents.data.find(doc => doc.id === item.document_id) : undefined
               return <div className="citation" key={i}>
-                <button type="button" className="quiet-button" disabled={!doc} onClick={() => doc && setOpened(doc)}>[Д{i + 1}] {item.filename}</button>
+                <span className="evidence-file">[Д{i + 1}] {item.filename}</span>
                 <blockquote>{item.excerpt}</blockquote><small>{locationLabel(item.location)}</small>
               </div>
             })}</div>
         </div>)}{waiting && <div className="exchange"><p className="user-message">{waiting}</p>
           <div className="response" role="status">Модель готовит ответ…</div></div>}</div>}
       </div>
-      {documents.state === 'ready' && documents.data.length > 0 && <div className="chat-files" aria-label="Загруженные файлы"><span>Файлы</span>{documents.data.map(doc => <button key={doc.id} onClick={() => setOpened(doc)}>{doc.filename}</button>)}</div>}
       <div className="composer-area">
-      {staged.length > 0 && <div className="attachment-queue" aria-label="Файлы для проверки">
-        <ul>{staged.map((file, index) => <li key={index}>{file.name}
-          <button type="button" className="quiet-button" aria-label={'Убрать ' + file.name}
-            onClick={() => setStaged(previous => previous.filter((_, i) => i !== index))}>Убрать</button>
-        </li>)}</ul>
-        <button type="button" className="check-submit" disabled={!canCheck} onClick={() => void submitForAnalysis(staged)}>Отправить на проверку</button>
-      </div>}
       {canChat && <form className="composer" onSubmit={e => { e.preventDefault(); void send(draft) }}>
-        {questionDocument && <div className="question-document"><span>Вопрос о файле: {questionDocument.filename}</span>
-          <button type="button" className="quiet-button" onClick={() => { setQuestionDocument(null); input.current?.focus() }}>Снять выбор</button>
-        </div>}
+        {staged.map((file, index) => <div className="attachment-card" key={index}>
+          <button type="button" className="attachment-open" disabled={!canCheck || !!editingFile}
+            onClick={() => setEditingFile({ file })} aria-label={'Редактировать ' + file.name}>
+            <span className="attachment-icon" aria-hidden="true">{file.name.split('.').pop()?.toUpperCase()}</span>
+            <span className="attachment-name" title={file.name}>{file.name}<small>Редактировать документ</small></span>
+          </button>
+          <button type="button" className="attachment-remove" aria-label={'Убрать ' + file.name}
+            disabled={!!editingFile} onClick={() => setStaged([])}>×</button>
+        </div>)}
         <textarea ref={input} rows={2} maxLength={1500} value={draft} aria-label="Сообщение"
-          placeholder={questionDocument ? 'Спросите о содержании файла…' : 'Спросите о приказе или приложенном файле…'}
+          placeholder="Спросите о приказе или приложенном файле…"
           onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault(); send(draft)
           } }}/>
         <div className="compose-actions"><div>
-          <button type="button" className="attach-file" disabled={!canCheck} onClick={() => fileInput.current?.click()}>Прикрепить файл</button><span> PDF / DOCX</span></div>
-          <button type="submit" aria-label="Отправить сообщение" title="Отправить сообщение" disabled={!draft.trim() || !canSend}>↑</button></div>
-      </form>}<p className="compose-note" role="status">{uploadMessage || (storageError ? 'Историю не удалось сохранить в браузере.' : documents.state === 'error' ? 'Не удалось загрузить список файлов диалога.' : analyses.state === 'error' ? 'Не удалось загрузить результаты проверки.' : (pending && !waiting) || (job && !currentJob) ? 'Обработка идёт в другом диалоге.' : model.state === 'ready' && model.data.state === 'unavailable' ? 'Локальная модель недоступна.' : 'Ответы и документы обрабатываются локально.')}</p></div>
+          <button type="button" className="attach-file" disabled={!canCheck || !!editingFile} onClick={() => fileInput.current?.click()}>Прикрепить файл</button><span> PDF / DOCX</span></div>
+          <button type="submit" aria-label={staged.length ? 'Проверить документ' : 'Отправить сообщение'}
+            title={staged.length ? 'Проверить документ' : 'Отправить сообщение'} disabled={(!draft.trim() && !staged.length) || !canSend}>↑</button></div>
+      </form>}{(uploadMessage || storageError || documents.state === 'error' || analyses.state === 'error' || model.state === 'ready' && model.data.state === 'unavailable') && <p className="compose-note" role="status">{uploadMessage || (storageError ? 'Историю не удалось сохранить в браузере.' : documents.state === 'error' ? 'Не удалось загрузить список файлов диалога.' : analyses.state === 'error' ? 'Не удалось загрузить результаты проверки.' : 'Локальная модель недоступна.')}</p>}</div>
     </main>
 
-    {opened && <aside className="workspace document-view" aria-label="Открытый документ">
-      <header><h2>{opened.filename}</h2><button className="quiet-button" onClick={() => setOpened(null)}>Закрыть</button></header>
-      <p className="muted">{opened.format.toUpperCase()} · {opened.state === 'extracted' ? 'Текст извлечён' : 'Требуется проверка'}</p>
-      <button type="button" className="quiet-button" onClick={() => {
-        setQuestionDocument(opened)
-        setOpened(null)
-        requestAnimationFrame(() => input.current?.focus())
-      }}>Спросить о файле</button>
-      <button type="button" className="quiet-button" disabled={!canCheck}
-        onClick={() => { setOpened(null); void submitForAnalysis([], [opened.id]) }}>Проверить этот файл</button>
-      {opened.issue && <p>{opened.issue.message}</p>}
-      {fragments.state === 'loading' && <p>Загрузка текста…</p>}
-      {fragments.state === 'error' && <p>Не удалось открыть текст документа.</p>}
-      {fragments.state === 'ready' && (fragments.data.length ? fragments.data.map((part, i) => <p className="document-fragment" key={i}>{part.text}</p>) : <p>Текст документа не извлечён.</p>)}
-    </aside>}
+    {editingFile && <AttachmentEditor source={editingFile}
+      corrections={'documentId' in editingFile ? documentCorrections(editorRun, editingFile.documentId) : []}
+      onClose={() => setEditingFile(null)} onSave={file => {
+        if (activeDialog.current !== selected) return
+        setStaged([file])
+        setUploadMessage('Исправленный файл прикреплён. Его можно отправить на повторную проверку.')
+      }} />}
     {(catalogOpen || legacyCatalog) && <RequirementsOverlay key={hash} query={legacyCatalog ? query : undefined} close={closeCatalog}/>}
   </div>
 }

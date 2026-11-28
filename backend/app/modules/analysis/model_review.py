@@ -1,4 +1,5 @@
 import json
+import re
 from collections import Counter
 from math import log1p
 from typing import Annotated, Literal
@@ -20,7 +21,10 @@ SYSTEM = (
     "needs_clarification — формулировка неоднозначна или неясна применимость. "
     "Если цитата не связана с требованием или ясна и замечаний нет, пропусти её. "
     "Указывай номер переданной пары. reason — что не так, до 15 слов. "
-    "replacement — одна короткая формулировка взамен или для уточнения, до 25 слов, по-русски. "
+    "target обязателен: скопируй из фрагмента точную непрерывную цитату, которую заменит replacement. "
+    "Выбирай одно предложение или часть предложения, сохраняй знаки препинания. "
+    "replacement — полный текст взамен target, до 25 слов, по-русски. "
+    "alternative — второй самостоятельный вариант замены, если он уместен, иначе null. "
     "Не меняй факты об организации. Для неизвестных действий, ролей и сроков ставь [уточнить …]. "
     "Не утверждай соответствие, несоответствие или прохождение аттестации. Не выдумывай нормы и источники."
 )
@@ -33,6 +37,8 @@ class Finding(BaseModel):
     kind: Literal["possible_conflict", "needs_clarification"]
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=220)]
     replacement: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=350)]
+    target: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=650)]
+    alternative: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=350)] | None = None
 
 
 class Findings(BaseModel):
@@ -77,16 +83,22 @@ def review(run: AnalysisRun) -> None:
         answer = ollama.answer([
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-        ], schema=Findings.model_json_schema(), max_tokens=450)
+        ], schema=Findings.model_json_schema(), max_tokens=700)
         findings = Findings.model_validate_json(answer).findings
         numbers = {finding.pair for finding in findings}
         if len(numbers) != len(findings) or any(number > len(pairs) for number in numbers):
             raise ValueError("Invalid analysis pair references")
         for finding in findings:
             result, evidence_index = pairs[finding.pair - 1]
-            kind = finding.kind if result.evidence[evidence_index].location.kind != "unknown" else "needs_clarification"
+            evidence = result.evidence[evidence_index]
+            pattern = r"\s+".join(re.escape(word) for word in finding.target.split())
+            target = re.search(pattern, evidence.excerpt[:650])
+            if target is None:
+                continue
+            kind = finding.kind if evidence.location.kind != "unknown" else "needs_clarification"
             result.suggested_edit = SuggestedEdit(
                 kind=kind, evidence_index=evidence_index, reason=finding.reason, replacement=finding.replacement,
+                target=target.group(), alternative=finding.alternative,
             )
         run.model_reviewed_count = len(pairs)
         run.model_review = "completed"

@@ -7,9 +7,11 @@ from pypdf.errors import LimitReachedError
 
 from ...contracts import PdfLocation
 from .models import DocumentIssue, Extraction, Fragment, RejectedUpload
+from .pdf_text import paragraphs
 
 MAX_PAGES = 500
 MAX_TEXT_CHARS = 2_000_000
+MAX_PARAGRAPHS = 25_000
 STREAM_LIMIT = 8 * 1024 * 1024
 diagnostic = ContextVar("pdf_diagnostic", default=False)
 
@@ -71,7 +73,9 @@ def read_pages(content: bytes) -> Extraction:
     for number, page in enumerate(reader.pages, start=1):
         diagnostic.set(False)
         try:
-            text = page.extract_text().strip()
+            text = page.extract_text()
+            if not text.strip():
+                text = ""
         except Exception:
             text = ""
             diagnostic.set(True)
@@ -89,13 +93,23 @@ def read_pages(content: bytes) -> Extraction:
             limit_reached = True
             affected_pages.append(number)
             break
-        result.fragments.append(Fragment(text, PdfLocation(kind="pdf_page", page=number)))
+        location = PdfLocation(kind="pdf_page", page=number)
+        for part in paragraphs(text):
+            if not part:
+                continue
+            if len(result.fragments) == MAX_PARAGRAPHS:
+                limit_reached = True
+                affected_pages.append(number)
+                break
+            result.fragments.append(Fragment(part, location))
+        if limit_reached:
+            break
 
     if not result.fragments:
         if error_pages or reader_warning or limit_reached:
             message = "Не удалось надёжно извлечь текст из PDF."
             if limit_reached:
-                message = "Объём текста PDF превышает допустимый предел извлечения."
+                message = "Содержимое PDF превышает допустимый предел извлечения текста."
             result.issue = DocumentIssue(code="extraction_failed", message=message)
         else:
             result.issue = DocumentIssue(
@@ -109,6 +123,6 @@ def read_pages(content: bytes) -> Extraction:
         if empty_pages:
             message += " На части страниц не найден текстовый слой."
         if limit_reached:
-            message += " Достигнут предел объёма текста. Обработка оставшихся страниц остановлена."
+            message += " Достигнут предел объёма текста или числа абзацев. Извлечение остановлено."
         result.issue = DocumentIssue(code="partial_extraction", message=message)
     return result

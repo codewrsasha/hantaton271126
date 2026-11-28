@@ -13,6 +13,7 @@ export interface Exchange {
   citations: Citation[]
   document_evidence?: Evidence[]
   document_note?: string | null
+  attachment?: { id: string; filename: string; format: 'docx' | 'pdf' }
   generated?: boolean
   modelError?: string
 }
@@ -31,6 +32,8 @@ export function readHistory(): Thread[] {
       (t.firstFilename === undefined || typeof t.firstFilename === 'string') &&
       t.turns.every(m => m && typeof m.question === 'string' && typeof m.answer === 'string' &&
         (m.modelError === undefined || typeof m.modelError === 'string') &&
+        (m.attachment === undefined || (m.attachment && uuid.test(m.attachment.id) &&
+          typeof m.attachment.filename === 'string' && ['docx', 'pdf'].includes(m.attachment.format))) &&
         (m.document_evidence === undefined || (Array.isArray(m.document_evidence) && m.document_evidence.every(item =>
           item && [item.document_id, item.filename, item.excerpt].every(s => typeof s === 'string') &&
           item.location && ['pdf_page', 'docx_section', 'unknown'].includes(item.location.kind)))) &&

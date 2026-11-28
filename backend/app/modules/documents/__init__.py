@@ -13,6 +13,8 @@ from .models import Document, ErrorResponse, RejectedUpload, UploadLimits
 from .upload import receive_file
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+from .editor import router as editor_router
+router.include_router(editor_router)
 
 
 def initialize(path: Path) -> None:

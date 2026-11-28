@@ -276,11 +276,17 @@ class AnalysisReportsTests(unittest.IsolatedAsyncioTestCase):
     async def test_model_findings_keep_the_catalog_reference_and_original_quote(self):
         await self.activate("synthetic-a")
         dialog = uuid4()
-        doc = await self.upload(pdf(PDF_TEXT), "synthetic.pdf", dialog=dialog)
+        original = pdf(PDF_TEXT)
+        doc = await self.upload(original, "synthetic.pdf", dialog=dialog)
+        editor_path = f"/api/v1/documents/editor/original/{doc}"
+        code, _, content = await self.request("POST", editor_path, dialog=dialog)
+        self.assertEqual((code, content), (200, original))
+        self.assertEqual((await self.request("POST", editor_path, dialog=uuid4()))[0], 404)
+        self.assertEqual((await self.request("POST", editor_path, dialog=dialog, marker=False))[0], 403)
         draft = "Ввести [согласованную процедуру] & проверить настройку."
         model = json.dumps({"findings": [{
             "pair": 1, "kind": "possible_conflict", "reason": "Требуется проверка тестовой формулировки.",
-            "replacement": draft,
+            "replacement": draft, "target": PDF_TEXT, "alternative": "Уточнить процедуру.",
         }]})
         with patch("app.ollama.answer", return_value=model) as answer:
             code, run = await self.api("POST", ANALYSES, {"document_ids": [doc], "use_model": True}, dialog=dialog)
@@ -292,11 +298,28 @@ class AnalysisReportsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["evidence"][0]["excerpt"], PDF_TEXT)
         self.assertEqual(result["suggested_edit"]["evidence_index"], 0)
         self.assertEqual(result["suggested_edit"]["replacement"], draft)
+        self.assertEqual(result["suggested_edit"]["target"], PDF_TEXT)
+        self.assertEqual(result["suggested_edit"]["alternative"], "Уточнить процедуру.")
         self.assertEqual(await self.api("GET", f"{ANALYSES}/{run['id']}", dialog=dialog), (200, run))
         code, report = await self.api("POST", REPORTS, {"analysis_id": run["id"]}, dialog=dialog)
         self.assertEqual(code, 201)
         _, _, html = await self.request("GET", f"{REPORTS}/{report['id']}/download", dialog=dialog)
         self.assertIn(draft.replace("&", "&amp;").encode(), html)
+
+    async def test_editor_share_downloads_docx_and_expires(self):
+        endpoint = "/api/v1/documents/editor/shares"
+        draft = {"filename": "Исправлено.docx", "blocks": [{"runs": [{"text": "Учебная правка"}]}]}
+        self.assertEqual((await self.api("POST", endpoint, draft, marker=False))[0], 403)
+        with patch("app.modules.documents.editor.monotonic", return_value=100):
+            code, share = await self.api("POST", endpoint, draft)
+            self.assertEqual(code, 201)
+            code, headers, content = await self.request("GET", share["path"], marker=False)
+            self.assertEqual(code, 200)
+            self.assertIn(b"attachment", headers[b"content-disposition"])
+            self.assertEqual(headers[b"cache-control"], b"no-store")
+            self.assertTrue(content.startswith(b"PK\x03\x04"))
+        with patch("app.modules.documents.editor.monotonic", return_value=3700):
+            self.assertEqual((await self.api("GET", share["path"], marker=False))[0], 404)
 
     async def test_model_analysis_handles_missing_text_and_rejects_unknown_pair(self):
         await self.activate("synthetic-a")
@@ -310,6 +333,14 @@ class AnalysisReportsTests(unittest.IsolatedAsyncioTestCase):
             code, run = await self.api("POST", ANALYSES, {"document_ids": [document], "use_model": True})
         self.assertEqual((code, run["state"], run["model_review"]), (201, "completed", "unavailable"))
         self.assertTrue(run["model_review_error"])
+        self.assertTrue(all(item["suggested_edit"] is None for item in run["results"]))
+
+        with patch("app.ollama.answer", return_value=json.dumps({"findings": [{
+            "pair": 1, "kind": "possible_conflict", "reason": "Уточнить правило.",
+            "target": "Цитата, которой нет в документе.", "replacement": "Уточнённое правило.",
+        }]})):
+            code, run = await self.api("POST", ANALYSES, {"document_ids": [document], "use_model": True})
+        self.assertEqual((code, run["model_review"]), (201, "completed"))
         self.assertTrue(all(item["suggested_edit"] is None for item in run["results"]))
 
     async def test_conflicting_candidates_remain_context_and_expert_review_preserves_original(self):

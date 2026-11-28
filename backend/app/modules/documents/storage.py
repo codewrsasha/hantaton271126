@@ -100,6 +100,15 @@ def list_documents(path: Path, dialog_id: UUID = LEGACY_DIALOG) -> list[Document
     return [_document(row) for row in rows]
 
 
+def read_original(path: Path, document_id: UUID, dialog_id: UUID) -> bytes | None:
+    with connection(path) as db:
+        row = db.execute(
+            "SELECT original FROM documents WHERE id = ? AND dialog_id = ?",
+            (str(document_id), str(dialog_id)),
+        ).fetchone()
+    return row[0] if row else None
+
+
 def count_documents(path: Path, dialog_id: UUID = LEGACY_DIALOG) -> int:
     with connection(path) as db:
         return db.execute("SELECT COUNT(*) FROM documents WHERE dialog_id = ?", (str(dialog_id),)).fetchone()[0]
