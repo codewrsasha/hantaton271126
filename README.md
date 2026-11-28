@@ -1,5 +1,11 @@
 # FSTEC Inspector
 
+
+git clone https://github.com/codewrsasha/hantaton271126.git
+cd hantaton271126
+powershell -ExecutionPolicy Bypass -File .\setup_local.ps1
+powershell -ExecutionPolicy Bypass -File .\start_local.ps1
+
 Локальное приложение для предварительной проверки документации на соответствие требованиям приказа ФСТЭК России № 117. Раздел «Документы» принимает PDF и DOCX и извлекает текст с привязкой к источнику.
 
 ## Быстрая установка и запуск локальной версии (Windows)
