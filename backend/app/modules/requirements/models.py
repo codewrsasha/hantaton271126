@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 Key = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")]
 Label = Annotated[str, StringConstraints(min_length=1, max_length=512)]
 State = Literal["draft", "published", "archived"]
-MAX_BYTES = 4 * 1024 * 1024
 
 
 class ClosedModel(BaseModel):
@@ -67,10 +66,6 @@ class Revision(Metadata):
     state: State
     active: bool
     requirement_count: int
-
-
-class ErrorResponse(BaseModel):
-    detail: str
 
 
 class CatalogError(Exception):

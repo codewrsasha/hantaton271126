@@ -343,10 +343,18 @@ export function AttachmentEditor({ source, corrections, onSave, onClose }: {
     <p className="editor-note">{'blocks' in source ? 'Черновик для экспертной проверки.'
       : 'Редактор сохраняет текст и базовое форматирование. Исходная вёрстка, изображения и таблицы могут не сохраниться.'}</p>
     <div className="editor-toolbar" role="toolbar" aria-label="Форматирование текста">
-      {([['Жирный', 'bold', 'Ж'], ['Курсив', 'italic', 'К'], ['Подчёркивание', 'underline', 'Ч'], ['Маркированный список', 'insertUnorderedList', '• Список'], ['Нумерованный список', 'insertOrderedList', '1. Список'], ['По левому краю', 'justifyLeft', 'Слева'], ['По центру', 'justifyCenter', 'Центр'], ['По правому краю', 'justifyRight', 'Справа'], ['Отменить', 'undo', '↶'], ['Повторить', 'redo', '↷']] as const).map(([label, cmd, text]) =>
-        <button key={cmd} type="button" title={label} aria-label={label} disabled={loading || busy} onMouseDown={e => e.preventDefault()} onClick={() => command(cmd)}>{text}</button>)}
-      <button type="button" disabled={loading || busy} onMouseDown={e => e.preventDefault()} onClick={() => command('formatBlock', 'h2')}>Заголовок</button>
-      <button type="button" disabled={loading || busy} onMouseDown={e => e.preventDefault()} onClick={() => command('formatBlock', 'p')}>Абзац</button>
+      {([
+        ['Начертание', [['Жирный', 'bold', 'Ж'], ['Курсив', 'italic', 'К'], ['Подчёркивание', 'underline', 'Ч']]],
+        ['Списки', [['Маркированный список', 'insertUnorderedList', '• Список'], ['Нумерованный список', 'insertOrderedList', '1. Список']]],
+        ['Выравнивание', [['По левому краю', 'justifyLeft', 'Слева'], ['По центру', 'justifyCenter', 'Центр'], ['По правому краю', 'justifyRight', 'Справа']]],
+        ['История правок', [['Отменить', 'undo', '↶'], ['Повторить', 'redo', '↷']]],
+        ['Вид блока', [['Заголовок', 'formatBlock', 'Заголовок', 'h2'], ['Абзац', 'formatBlock', 'Абзац', 'p']]],
+      ] as const).map(([group, tools]) => <div className="editor-tool-group" key={group} role="group" aria-label={group}>
+        {tools.map(([label, cmd, text, value]) =>
+          <button key={label} type="button" data-command={cmd} title={label} aria-label={label}
+            disabled={loading || busy} onMouseDown={event => event.preventDefault()}
+            onClick={() => command(cmd, value)}>{text}</button>)}
+      </div>)}
     </div>
     {loading && <p role="status">Чтение документа…</p>}
     {warning && <p className="editor-note">{warning}</p>}

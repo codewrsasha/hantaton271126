@@ -60,6 +60,10 @@ def doc_model() -> str:
     return (os.getenv("FSTEC_DOC_MODEL") or "").strip() or model()
 
 
+def embedding_model() -> str:
+    return (os.getenv("FSTEC_EMBEDDING_MODEL") or "").strip() or EMBEDDING_MODEL
+
+
 def num_threads() -> int:
     raw = (os.getenv("FSTEC_NUM_THREADS") or "").strip()
     if raw:
@@ -95,7 +99,7 @@ def available() -> bool:
 
 def embed(texts: list[str], *, timeout: int = 30) -> list[list[float]]:
     body = request("/api/embed", payload={
-        "model": EMBEDDING_MODEL, "input": texts,
+        "model": embedding_model(), "input": texts,
         "truncate": False, "keep_alive": "15m",
     }, timeout=timeout)
     vectors = body.get("embeddings")
@@ -104,27 +108,49 @@ def embed(texts: list[str], *, timeout: int = 30) -> list[list[float]]:
     return vectors
 
 
-def answer(messages: list[dict[str, str]], *, max_tokens: int = 500, timeout: int = 120,
-           schema: dict | None = None, model_name: str | None = None,
-           temperature: float | None = None, num_ctx: int = 4096) -> str:
-    selected = model_name or (model() if schema is None else review_model())
-    options = {
-        "num_ctx": num_ctx,
-        "num_predict": max_tokens,
-        "num_thread": num_threads(),
-        "temperature": 0 if schema is not None else (0.2 if temperature is None else temperature),
-    }
+def _chat_payload(
+    messages: list[dict[str, str]],
+    *,
+    selected: str,
+    max_tokens: int,
+    stream: bool,
+    schema: dict | None = None,
+    temperature: float | None = None,
+    num_ctx: int = 4096,
+) -> dict:
+    resolved_temp = 0 if schema is not None else (0.2 if temperature is None else temperature)
     payload: dict = {
         "model": selected,
         "messages": messages,
-        "stream": False,
+        "stream": stream,
         "keep_alive": "15m",
-        "options": options,
+        "options": {
+            "num_ctx": num_ctx,
+            "num_predict": max_tokens,
+            "num_thread": num_threads(),
+            "temperature": resolved_temp,
+        },
     }
     if "qwen3" in selected.casefold():
         payload["think"] = False
     if schema is not None:
         payload["format"] = schema
+    return payload
+
+
+def answer(messages: list[dict[str, str]], *, max_tokens: int = 500, timeout: int = 120,
+           schema: dict | None = None, model_name: str | None = None,
+           temperature: float | None = None, num_ctx: int = 4096) -> str:
+    selected = model_name or (model() if schema is None else review_model())
+    payload = _chat_payload(
+        messages,
+        selected=selected,
+        max_tokens=max_tokens,
+        stream=False,
+        schema=schema,
+        temperature=temperature,
+        num_ctx=num_ctx,
+    )
     body = request("/api/chat", payload=payload, timeout=timeout)
     if schema is not None:
         logger.info(
@@ -143,21 +169,14 @@ def stream_answer(messages: list[dict[str, str]], *, max_tokens: int = 900, time
                   model_name: str | None = None, temperature: float | None = None,
                   num_ctx: int = 4096) -> Iterator[str]:
     selected = model_name or model()
-    options = {
-        "num_ctx": num_ctx,
-        "num_predict": max_tokens,
-        "num_thread": num_threads(),
-        "temperature": 0.2 if temperature is None else temperature,
-    }
-    payload: dict = {
-        "model": selected,
-        "messages": messages,
-        "stream": True,
-        "keep_alive": "15m",
-        "options": options,
-    }
-    if "qwen3" in selected.casefold():
-        payload["think"] = False
+    payload = _chat_payload(
+        messages,
+        selected=selected,
+        max_tokens=max_tokens,
+        stream=True,
+        temperature=temperature,
+        num_ctx=num_ctx,
+    )
 
     emitted = False
     try:

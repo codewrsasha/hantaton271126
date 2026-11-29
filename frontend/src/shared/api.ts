@@ -30,7 +30,7 @@ export async function saveApi<T>(path: string, method: 'POST' | 'PUT' | 'DELETE'
   throw new Error(typeof body?.detail === 'string' ? body.detail : 'Локальный сервер не выполнил операцию.')
 }
 
-type RequestState<T> =
+export type RequestState<T> =
   | { state: 'loading' }
   | { state: 'ready'; data: T }
   | { state: 'error' }

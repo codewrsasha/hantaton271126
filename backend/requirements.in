@@ -3,9 +3,9 @@ fastapi==0.123.10
 pydantic==2.12.5
 pypdf==7.2.0
 pymorphy3==2.0.6
-pypdfium2
+pypdfium2==5.15.2
 python-dotenv==1.2.1
 python-multipart==0.0.34
-rapidocr
-striprtf==0.0.35
+rapidocr==3.10.0
+onnxruntime==1.32.0
 uvicorn==0.38.0

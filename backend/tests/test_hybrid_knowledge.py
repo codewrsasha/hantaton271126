@@ -5,7 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from app.modules import knowledge, review_response, vector_index
+from app.modules import knowledge
+from app.modules.chat import review_response
+from app.modules.knowledge import vector_index
 from app.modules.requirements import catalog
 
 

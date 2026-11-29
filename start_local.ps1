@@ -12,6 +12,24 @@ if (-not (Test-Path $Python)) {
     throw "Не найден Python venv: $Python"
 }
 
+$BundledPython = Join-Path $Root ".venv\cpython\tools\python.exe"
+$PyVenvCfg = Join-Path $Root ".venv\pyvenv.cfg"
+if ((Test-Path $BundledPython) -and (Test-Path $PyVenvCfg)) {
+    $cfgText = Get-Content $PyVenvCfg -Raw -Encoding UTF8
+    if ($cfgText -notmatch [regex]::Escape($BundledPython)) {
+        $BundledTools = Split-Path -Parent $BundledPython
+        $VenvDir = Join-Path $Root ".venv"
+        $newCfg = @(
+            "home = $BundledTools"
+            "include-system-site-packages = false"
+            "version = 3.12.10"
+            "executable = $BundledPython"
+            "command = $BundledPython -m venv $VenvDir"
+        ) -join "`r`n"
+        [System.IO.File]::WriteAllText($PyVenvCfg, $newCfg + "`r`n", [System.Text.UTF8Encoding]::new($false))
+    }
+}
+
 $Ollama = (Get-Command ollama -ErrorAction SilentlyContinue).Source
 if (-not $Ollama) {
     $Candidate = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"

@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { useApi } from '../../shared/api'
+import type { RequestState } from '../../shared/api'
 import type { Requirement, RequirementRevision } from '../../shared/contracts'
 
-export function RequirementsOverlay({ query, close }: { query?: string; close: () => void }) {
+interface CatalogProps {
+  query?: string
+  close: () => void
+  retry: () => void
+  entries: RequestState<Requirement[]>
+  metadata: RequestState<RequirementRevision>
+}
+
+export function RequirementsOverlay({ query, close, retry, entries, metadata }: CatalogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const entries = useApi<Requirement[]>('/requirements')
-  const metadata = useApi<RequirementRevision>('/requirements/active')
   const params = new URLSearchParams(query)
   const linkedId = params.get('requirement')
   const [search, setSearch] = useState('')
@@ -18,13 +24,14 @@ export function RequirementsOverlay({ query, close }: { query?: string; close: (
     return () => node?.close()
   }, [])
 
+  const needle = search.trim().toLocaleLowerCase('ru')
   const rows = entries.state === 'ready' ? entries.data.filter(row => {
     const src = row.source_reference
     if (!showAll && linkedId && (row.requirement_id !== linkedId ||
       (params.has('revision') && params.get('revision') !== src.revision) ||
       (params.has('clause') && params.get('clause') !== src.clause))) return false
     const text = [src.clause, row.requirement_id, row.requirement_text].join(' ').toLocaleLowerCase('ru')
-    return text.includes(search.trim().toLocaleLowerCase('ru'))
+    return text.includes(needle)
   }) : []
 
   return <dialog className="source-dialog" ref={dialog} aria-labelledby="source-title"
@@ -38,7 +45,8 @@ export function RequirementsOverlay({ query, close }: { query?: string; close: (
         : <input className="source-search" type="search" aria-label="Поиск по приказу" placeholder="Номер пункта, слово или фраза" value={search} onChange={e => setSearch(e.target.value)} />}
       <div className="source-list">
         {entries.state === 'loading' && <p role="status">Загрузка приказа…</p>}
-        {(entries.state === 'error' || metadata.state === 'error') && <p role="alert">Не удалось получить данные каталога.</p>}
+        {(entries.state === 'error' || metadata.state === 'error') && <div role="alert"><p>Не удалось получить данные каталога.</p>
+          <button type="button" className="quiet-button" onClick={retry}>Повторить загрузку</button></div>}
         {entries.state === 'ready' && !rows.length && <p>{linkedId && !showAll ? 'Требование по этой ссылке не найдено.' : 'По вашему запросу пунктов не найдено.'}</p>}
         {rows.map(row => <article key={row.requirement_id}><button className="source-row" aria-expanded={expanded === row.requirement_id}
           onClick={() => setExpanded(expanded === row.requirement_id ? null : row.requirement_id)}>

@@ -39,9 +39,10 @@ if (-not (Test-Path $VenvPython)) {
     if ($LASTEXITCODE -ne 0) { throw "Не удалось создать .venv" }
 }
 
-Write-Host "[1/5] Установка Python-зависимостей (backend\requirements.in)..." -ForegroundColor Yellow
-& $VenvPython -m pip install -r (Join-Path $Root "backend\requirements.in")
+Write-Host "[1/5] Установка Python-зависимостей (backend\requirements.txt)..." -ForegroundColor Yellow
+& $VenvPython -m pip install -r (Join-Path $Root "backend\requirements.txt")
 if ($LASTEXITCODE -ne 0) { throw "Ошибка установки Python-зависимостей" }
+& (Join-Path $Root "setup_ocr.ps1")
 
 # 2. Конфигурация .env
 $EnvFile = Join-Path $Root ".env"

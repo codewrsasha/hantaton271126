@@ -9,12 +9,10 @@ load_dotenv(ROOT / ".env", override=False)
 
 
 def database_path() -> Path:
-    load_dotenv(ROOT / ".env")
     return ROOT / os.environ.get("FSTEC_DATABASE_PATH", "data/inspector.sqlite3")
 
 
 def document_max_bytes() -> int:
-    load_dotenv(ROOT / ".env")
     try:
         limit = int(os.environ.get("FSTEC_DOCUMENT_MAX_BYTES", str(20 * 1024 * 1024)))
     except ValueError:

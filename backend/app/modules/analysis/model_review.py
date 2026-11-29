@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from ... import ollama
 from ...contracts import AnalysisResult, SuggestedEdit
-from .matching import terms
+from .matching import location_key, terms
 from .models import AnalysisRun
 
 MAX_CANDIDATES = 12
@@ -161,12 +161,12 @@ def candidates(results: list[AnalysisResult]) -> list[tuple[AnalysisResult, int]
 
     chosen: list[tuple[AnalysisResult, int]] = []
     seen_excerpts: list[tuple[object, str]] = []
-    seen_locations: set[tuple[object, str]] = set()
+    seen_locations: set[tuple[object, tuple[str, int | str | None]]] = set()
     seen_reqs: set[str] = set()
     for _, result, best in ranked:
         ev = result.evidence[best]
         excerpt = ev.excerpt[:650].strip()
-        loc_key = (ev.document_id, ev.location.model_dump_json())
+        loc_key = (ev.document_id, location_key(ev.location))
         if _overlaps(ev.document_id, excerpt, seen_excerpts) or loc_key in seen_locations or result.requirement_id in seen_reqs:
             continue
         seen_excerpts.append((ev.document_id, _norm(excerpt)))
@@ -207,6 +207,8 @@ def review(run: AnalysisRun) -> None:
         reviewed_count = 0
         last_error = False
         seen_targets: list[tuple[object, str]] = []
+        prompt_schema = PromptFindings.model_json_schema()
+        target_model = edit_model()
         for result, evidence_index in pairs:
             if reviewed_count > 0 and monotonic() - started >= TOTAL_BUDGET_SECONDS:
                 break
@@ -222,8 +224,8 @@ def review(run: AnalysisRun) -> None:
             try:
                 answer = ollama.answer([
                     {"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-                ], schema=PromptFindings.model_json_schema(), max_tokens=340, timeout=PER_PAIR_TIMEOUT, model_name=edit_model())
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))},
+                ], schema=prompt_schema, max_tokens=340, timeout=PER_PAIR_TIMEOUT, model_name=target_model)
                 findings = Findings.model_validate_json(answer).findings
                 if len(findings) > PER_PAIR_MAX_FINDINGS or any(finding.pair != 1 for finding in findings):
                     raise ValueError("Invalid analysis pair references")

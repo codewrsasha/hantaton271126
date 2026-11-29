@@ -1,44 +1,43 @@
+# Runtime dependencies for Windows x64, Python 3.12. Direct dependencies: requirements.in
 annotated-doc==0.0.7
-    # via fastapi
 annotated-types==0.8.0
-    # via pydantic
 anyio==4.16.0
-    # via starlette
+certifi==2026.11.20
+charset-normalizer==3.5.3
 click==8.5.1
-    # via uvicorn
+colorama==0.4.6
+colorlog==6.12.0
+dawg2-python==0.9.0
 defusedxml==0.7.1
-    # via -r backend/requirements.in
 fastapi==0.123.10
-    # via -r backend/requirements.in
+flatbuffers==25.12.19
 h11==0.16.0
-    # via uvicorn
 idna==3.20
-    # via anyio
+numpy==2.5.5
+omegaconf==2.4.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+packaging==26.4
+pillow==13.0.0
+protobuf==7.36.2
+pyclipper==1.4.0
 pydantic==2.12.5
-    # via
-    #   -r backend/requirements.in
-    #   fastapi
 pydantic-core==2.41.5
-    # via pydantic
+pymorphy3==2.0.6
+pymorphy3-dicts-ru==2.4.417150.4580142
 pypdf==7.2.0
-    # via -r backend/requirements.in
+pypdfium2==5.15.2
 python-dotenv==1.2.1
-    # via -r backend/requirements.in
 python-multipart==0.0.34
-    # via -r backend/requirements.in
+pyyaml==6.0.4
+rapidocr==3.10.0
+requests==2.34.2
+setuptools==84.2.1
+shapely==2.2.0
+six==1.17.0
 starlette==0.50.0
-    # via fastapi
-striprtf==0.0.35
-    # via -r backend/requirements.in
+tqdm==4.70.1
 typing-extensions==4.16.0
-    # via
-    #   anyio
-    #   fastapi
-    #   pydantic
-    #   pydantic-core
-    #   starlette
-    #   typing-inspection
 typing-inspection==0.4.5
-    # via pydantic
+urllib3==2.8.0
 uvicorn==0.38.0
-    # via -r backend/requirements.in

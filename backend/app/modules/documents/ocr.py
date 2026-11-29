@@ -2,6 +2,7 @@
 import logging
 import os
 from functools import lru_cache
+from pathlib import Path
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -46,11 +47,21 @@ def page_has_scan_image(page) -> bool:
 
 @lru_cache(maxsize=1)
 def _engine():
+    import rapidocr
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
+    models = Path(rapidocr.__file__).parent / "models"
+    paths = {
+        "Det.model_path": str(models / "PP-OCRv6_det_small.onnx"),
+        "Cls.model_path": str(models / "ch_ppocr_mobile_v2.0_cls_mobile.onnx"),
+        "Rec.model_path": str(models / "eslav_PP-OCRv5_rec_mobile.onnx"),
+    }
+    if not all(Path(path).is_file() for path in paths.values()):
+        raise FileNotFoundError("Missing local OCR weights. Run setup_ocr.ps1 during installation.")
     threads = min(6, os.cpu_count() or 4)
     return RapidOCR(
         params={
+            **paths,
             "Rec.ocr_version": OCRVersion.PPOCRV5,
             "Rec.lang_type": LangRec.ESLAV,
             "Rec.model_type": ModelType.MOBILE,

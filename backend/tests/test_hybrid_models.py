@@ -7,9 +7,11 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
-from app import build_finetune_dataset, ollama
+from app import ollama
 from app.main import create_app
-from app.modules import chat, chat_documents, knowledge, review_response
+from app.modules import chat, knowledge
+from app.modules.chat import documents as chat_documents, review_response
+from app.tools import build_finetune_dataset
 from app.modules.analysis import llm_audit
 from app.modules.documents import docx
 from app.modules.documents.models import Document, Fragment

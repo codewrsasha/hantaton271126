@@ -1,23 +1,15 @@
-import sqlite3
-from collections.abc import Iterator
-from contextlib import closing, contextmanager
 from pathlib import Path
 from uuid import UUID
 
 from pydantic import TypeAdapter
 
 from ...contracts import Location
+from ...db import transaction
 from ...dialogs import LEGACY_DIALOG, ensure_open
 from .models import Document, DocumentIssue, Fragment
 
 location_adapter = TypeAdapter(Location)
-
-
-@contextmanager
-def connection(path: Path) -> Iterator[sqlite3.Connection]:
-    with closing(sqlite3.connect(path)) as db, db:
-        db.execute("PRAGMA foreign_keys = ON")
-        yield db
+connection = transaction
 
 
 def initialize(path: Path) -> None:

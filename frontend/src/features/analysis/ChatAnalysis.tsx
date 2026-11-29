@@ -1,13 +1,10 @@
-import { useEffect, useState } from 'react'
-import type { AnalysisRun, Location } from '../../shared/contracts'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import type { AnalysisRun } from '../../shared/contracts'
+import { locationLabel } from '../../shared/locationLabel'
 import type { DocumentCorrection } from '../documents/AttachmentEditor'
-import { CoverageMapOverlay, CoverageSummaryStrip, type CoverageBucket } from './CoverageMap'
+import { CoverageSummaryStrip, type CoverageBucket } from './CoverageMap'
 
-export function locationLabel(location: Location) {
-  if (location.kind === 'pdf_page') return 'Страница ' + location.page
-  if (location.kind === 'docx_section') return 'Раздел ' + location.section
-  return 'Точное место неизвестно'
-}
+const CoverageMapOverlay = lazy(() => import('./CoverageMapOverlay'))
 
 export function documentCorrections(run: AnalysisRun | undefined, id: string): DocumentCorrection[] {
   const seen: string[] = []
@@ -104,11 +101,13 @@ export function ChatAnalysis({ run, onRetry, onOpen, busy, editingDocumentId }: 
     })}
     {retry && <button className="quiet-button" type="button" disabled={busy} onClick={() => onRetry(run.document_ids)}>Повторить проверку моделью</button>}
     {coverageOpen.open && (
-      <CoverageMapOverlay
-        run={run}
-        initialFilter={coverageOpen.filter}
-        onClose={() => setCoverageOpen({ open: false, filter: null })}
-      />
+      <Suspense fallback={null}>
+        <CoverageMapOverlay
+          run={run}
+          initialFilter={coverageOpen.filter}
+          onClose={() => setCoverageOpen({ open: false, filter: null })}
+        />
+      </Suspense>
     )}
   </section>
 }

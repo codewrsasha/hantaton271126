@@ -23,6 +23,10 @@ class MatchSource:
     fragment: Fragment
 
 
+def location_key(location) -> tuple[str, int | str | None]:
+    return (location.kind, getattr(location, "page", None) or getattr(location, "section", None))
+
+
 def terms(text: str) -> set[str]:
     return {match.group().casefold() for match in WORD.finditer(text) if match.end() - match.start() <= 96} - STOP_WORDS
 
@@ -47,7 +51,7 @@ class Search:
             key=lambda index: (-scores[index], index),
         )
         preferred: dict[UUID, Evidence] = {}
-        seen: set[tuple[UUID, str, str]] = set()
+        seen: set[tuple[UUID, tuple[str, int | str | None], str]] = set()
         evidence = []
         for index in ranked:
             source = self.sources[index]
@@ -65,7 +69,7 @@ class Search:
                     while start < hit.start() and text[start].isspace():
                         start += 1
             quote = text[start:start + MAX_EXCERPT]
-            key = (source.document.id, source.fragment.location.model_dump_json(), quote)
+            key = (source.document.id, location_key(source.fragment.location), quote)
             if key in seen:
                 continue
             seen.add(key)

@@ -176,7 +176,7 @@ class AnalysisReportsTests(unittest.IsolatedAsyncioTestCase):
         dialog = uuid4()
         doc = await self.upload(docx(paragraph("Проверки восстановления значимых функций из резервных копий.")),
                                 "sample.docx", dialog=dialog)
-        with patch("app.modules.vector_index.load", return_value={}), \
+        with patch("app.modules.knowledge.vector_index.load", return_value={}), \
              patch("app.ollama.answer", return_value="Предварительное замечание [Н1].") as answer:
             status, response = await self.api("POST", "/api/v1/chat/messages",
                                               {"question": "Разбор документа"}, dialog=dialog)

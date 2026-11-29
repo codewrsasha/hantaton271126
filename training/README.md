@@ -3,10 +3,10 @@
 Поскольку на текущем ПК отсутствует GPU (только CPU i5-12500T, 16 ГБ RAM), обучение выполняется в два шага: сборка валидированного датасета локально → быстрый QLoRA-прогон на внешней GPU (Google Colab / Kaggle T4) → экспорт `GGUF (Q4_K_M)` и импорт в вашу локальную офлайн-Ollama.
 
 ## 1. Генерация / обновление датасета (локально)
-Из корня проекта `C:\HACC`:
+Из корня проекта:
 ```powershell
-$env:PYTHONPATH = "C:\HACC\backend"
-.\.venv\Scripts\python.exe -X utf8 -m app.build_finetune_dataset
+$env:PYTHONPATH = "backend"
+.\.venv\Scripts\python.exe -X utf8 -m app.tools.build_finetune_dataset
 ```
 Создаёт:
 - `training\fstec117_train.jsonl` (90% выборки)
@@ -19,7 +19,7 @@ $env:PYTHONPATH = "C:\HACC\backend"
    python training/train_qlora.py --train-file training/fstec117_train.jsonl --val-file training/fstec117_val.jsonl
    ```
 2. Загрузите `fstec117_train.jsonl` и `fstec117_val.jsonl` в сессию и выполните ячейки по порядку (~15–25 минут на T4).
-3. Скачайте экспортированный файл `*-q4_k_m.gguf` из `fstec-qwen25-3b-gguf/` на этот ПК (например, в `C:\HACC\models\fstec-qwen25-3b-q4_k_m.gguf`).
+3. Скачайте экспортированный файл `*-q4_k_m.gguf` из `fstec-qwen25-3b-gguf/` на этот ПК (например, в `models\fstec-qwen25-3b-q4_k_m.gguf`).
 
 ## 3. Импорт дообученной модели в локальную Ollama
 ```powershell
@@ -27,6 +27,6 @@ powershell -ExecutionPolicy Bypass -File .\training\import_gguf_to_ollama.ps1 -G
 ```
 После импорта модель работает строго локально (on-premise). Для проверки качества прогоните контрольный замер:
 ```powershell
-$env:PYTHONPATH = "C:\HACC\backend"
-.\.venv\Scripts\python.exe -X utf8 -m app.eval_benchmark --live --port 8000
+$env:PYTHONPATH = "backend"
+.\.venv\Scripts\python.exe -X utf8 -m app.tools.eval_benchmark --live --port 8000
 ```
