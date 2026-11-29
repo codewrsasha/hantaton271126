@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import type { AnalysisRun, Location } from '../../shared/contracts'
 import type { DocumentCorrection } from '../documents/AttachmentEditor'
+import { CoverageMapOverlay, CoverageSummaryStrip, type CoverageBucket } from './CoverageMap'
 
 export function locationLabel(location: Location) {
   if (location.kind === 'pdf_page') return 'Страница ' + location.page
@@ -45,6 +47,10 @@ export function ChatAnalysis({ run, onRetry, onOpen, busy, editingDocumentId }: 
   busy: boolean
   editingDocumentId?: string
 }) {
+  const [coverageOpen, setCoverageOpen] = useState<{ open: boolean; filter: CoverageBucket | null }>({ open: false, filter: null })
+  useEffect(() => {
+    setCoverageOpen({ open: false, filter: null })
+  }, [run.id])
   const suggestions = run.results.filter(result => result.suggested_edit)
   const conflicts = suggestions.filter(result => result.suggested_edit?.kind === 'possible_conflict').length
   const insufficient = run.results.filter(result => result.status === 'недостаточно данных').length
@@ -58,6 +64,9 @@ export function ChatAnalysis({ run, onRetry, onOpen, busy, editingDocumentId }: 
       {run.documents.map(document => <AnswerAttachment key={document.id} filename={document.filename}
         format={document.format} disabled={busy && editingDocumentId !== document.id} onOpen={() => onOpen(document)} />)}
     </div>
+    {run.state === 'completed' && run.results.length > 0 && (
+      <CoverageSummaryStrip run={run} onOpen={filter => setCoverageOpen({ open: true, filter: filter ?? null })} />
+    )}
     {run.error && <p role="alert">{run.error}</p>}
     {run.model_review_error && <p role="alert">{run.model_review_error}</p>}
     {run.state === 'completed' && <>
@@ -94,5 +103,12 @@ export function ChatAnalysis({ run, onRetry, onOpen, busy, editingDocumentId }: 
       </article>
     })}
     {retry && <button className="quiet-button" type="button" disabled={busy} onClick={() => onRetry(run.document_ids)}>Повторить проверку моделью</button>}
+    {coverageOpen.open && (
+      <CoverageMapOverlay
+        run={run}
+        initialFilter={coverageOpen.filter}
+        onClose={() => setCoverageOpen({ open: false, filter: null })}
+      />
+    )}
   </section>
 }
